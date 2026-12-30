@@ -1,0 +1,144 @@
+@import "tailwindcss";
+@import "./primitives.css";
+@import "./semantic.css";
+@import "./global-components.css";
+
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    background: var(--surface-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--surface-canvas);
+    color: var(--text-primary);
+    font-size: var(--fs-base);
+    line-height: 1.5;
+    overflow-x: clip;
+  }
+
+  /* Smooth restrained theme transitions */
+  body,
+  .ca-card,
+  .ca-sidebar-glass,
+  .ca-chrome-glass,
+  .ca-input,
+  .ca-well,
+  .ca-btn {
+    transition-property: background-color, border-color, color, transform, opacity;
+    transition-duration: var(--dur-base);
+    transition-timing-function: var(--ease-out);
+  }
+
+  /* Global accessible focus indicator */
+  :focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    color: var(--text-hero);
+    margin: 0;
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  button {
+    font-family: inherit;
+  }
+}
+
+/* Skip link for keyboard navigation */
+.ca-skip-link {
+  position: fixed;
+  top: -120px;
+  left: var(--space-4);
+  z-index: 100;
+  padding: var(--space-3) var(--space-4);
+  background: var(--action-primary);
+  color: var(--action-primary-ink);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-elevated);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.ca-skip-link:focus {
+  top: var(--space-4);
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: var(--radius-full);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* High contrast preference — drop soft shadows in favor of explicit borders */
+@media (prefers-contrast: more) {
+  :root,
+  [data-theme="light"],
+  [data-theme="dark"] {
+    --border-default: var(--text-secondary);
+    --border-strong: var(--text-primary);
+    --shadow-card: none;
+    --shadow-hover: none;
+    --shadow-control: none;
+    --shadow-inset: none;
+  }
+}
+
+/* Tiered Reduced Motion Support (WCAG 2.3.3 / C39) */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: opacity 150ms ease !important;
+  }
+  .ca-btn:active:not(:disabled),
+  .ca-raised-control:active:not(:disabled) {
+    transform: none !important;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 120ms !important;
+  }
+}

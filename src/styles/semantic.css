@@ -1,0 +1,205 @@
+/*
+ * Layer 2 — Semantic Tokens (aligned with Chrono-Campus)
+ * Dark and light palettes answer the exact same token contract.
+ */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Surfaces */
+  --surface-canvas:   #f5f6f8;
+  --surface-sidebar:  rgba(255, 255, 255, 0.72);
+  --surface-topbar:   rgba(255, 255, 255, 0.72);
+  --surface-card:     #fbfbfc;
+  --surface-raised:   #ffffff;
+  --surface-sunken:   #f3f5f7;
+  --surface-overlay:  rgba(255, 255, 255, 0.90);
+  --surface-hover:    rgba(15, 18, 25, 0.045);
+  --surface-active:   rgba(234, 88, 12, 0.10);
+  --surface-well:     #f3f5f7;
+  --surface-well-hov: #eef0f3;
+  --surface-backdrop: rgba(15, 18, 25, 0.42);
+
+  /* Glass Chrome — bounded strictly to rail, topbar, modals, popovers, sticky thead */
+  --veil-rail:     rgba(255, 255, 255, 0.72);
+  --veil-bar:      rgba(255, 255, 255, 0.68);
+  --veil-pop:      rgba(255, 255, 255, 0.88);
+  --veil-head:     rgba(255, 255, 255, 0.86);
+  --blur-chrome:   24px;
+  --blur-overlay:  30px;
+  --saturate:      1.55;
+  --edge-glass:    inset 0 1px 0 rgba(255, 255, 255, 0.80);
+  --top-light:     rgba(255, 255, 255, 0.60);
+  --chrome-solid-fallback: rgba(255, 255, 255, 0.97);
+
+  /* Text */
+  --text-primary:   #121417;
+  --text-hero:      #121417;
+  --text-secondary: #4b5158;
+  --text-muted:     #697077;
+  --text-disabled:  #9ca3af;
+  --text-inverse:   #ffffff;
+
+  /* Borders / Hairlines */
+  --border-subtle:  rgba(15, 18, 25, 0.075);
+  --border-default: #e3e6ea;
+  --border-strong:  #cfd4da;
+  --border-input:   #d5dae0;
+
+  /* Brand Actions (Chrono-Campus orange) */
+  --action-primary:       #ea580c;
+  --action-primary-hover: #c2410c;
+  --action-primary-ink:   #1a0a04;
+  --action-soft-bg:       rgba(234, 88, 12, 0.10);
+  --action-soft-border:   rgba(234, 88, 12, 0.30);
+  --action-soft-ink:      #c2410c;
+  --glow-brand:           0 0 0 1px rgba(234, 88, 12, 0.28), 0 6px 20px -8px rgba(234, 88, 12, 0.28);
+  --accent-glow:          rgba(234, 88, 12, 0.26);
+
+  /* Status Feedback */
+  --status-success-dot:    #16a34a;
+  --status-success-text:   #15803d;
+  --status-success-bg:     rgba(22, 163, 74, 0.11);
+  --status-success-border: rgba(22, 163, 74, 0.30);
+
+  --status-warning-dot:    #d97706;
+  --status-warning-text:   #92400e;
+  --status-warning-bg:     rgba(217, 119, 6, 0.12);
+  --status-warning-border: rgba(217, 119, 6, 0.32);
+
+  --status-error-dot:      #dc2626;
+  --status-error-text:     #b91c1c;
+  --status-error-bg:       rgba(220, 38, 38, 0.09);
+  --status-error-border:   rgba(220, 38, 38, 0.30);
+
+  --status-info-dot:       #2563eb;
+  --status-info-text:      #1d4ed8;
+  --status-info-bg:        rgba(37, 99, 235, 0.09);
+  --status-info-border:    rgba(37, 99, 235, 0.28);
+
+  /* Depth & Tactile Neomorphism */
+  --shadow-ambient:  0 1px 2px rgba(16, 20, 28, 0.05);
+  --shadow-card:     0 1px 2px rgba(16, 20, 28, 0.04), 0 10px 26px -16px rgba(16, 20, 28, 0.16);
+  --shadow-hover:    0 2px 6px rgba(16, 20, 28, 0.06), 0 16px 34px -16px rgba(16, 20, 28, 0.24);
+  --shadow-elevated: 0 4px 12px rgba(16, 20, 28, 0.08), 0 28px 64px -24px rgba(16, 20, 28, 0.32);
+  --shadow-rail:     inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 3px 9px rgba(15, 18, 25, 0.06), 0 18px 48px rgba(15, 18, 25, 0.12);
+  --neu-raise:       -3px -3px 8px rgba(255, 255, 255, 0.90), 3px 4px 10px rgba(163, 177, 198, 0.28);
+  --neu-press:       inset -2px -2px 5px rgba(255, 255, 255, 0.85), inset 2px 3px 6px rgba(163, 177, 198, 0.30);
+
+  /* Focus ring */
+  --focus-ring: 0 0 0 3px rgba(234, 88, 12, 0.22);
+
+  /* Charts */
+  --chart-grid:    rgba(15, 18, 25, 0.08);
+  --chart-axis:    #697077;
+  --chart-primary: #ea580c;
+  --chart-present: #16a34a;
+  --chart-late:    #d97706;
+  --chart-absent:  #dc2626;
+  --chart-leave:   #2563eb;
+
+  --scroll-thumb:       #cfd4da;
+  --scroll-thumb-hover: #b6bcc4;
+  --bg-wave:            url('../assets/dashboard-waves-light.svg');
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Surfaces — Chrono-Campus 5-step dark ramp */
+  --surface-canvas:   #0a0b0e;
+  --surface-sidebar:  rgba(12, 14, 20, 0.74);
+  --surface-topbar:   rgba(11, 13, 19, 0.68);
+  --surface-card:     #12141a;
+  --surface-raised:   #191c24;
+  --surface-sunken:   #0d0f14;
+  --surface-overlay:  rgba(20, 23, 31, 0.84);
+  --surface-hover:    rgba(255, 255, 255, 0.055);
+  --surface-active:   rgba(249, 115, 22, 0.14);
+  --surface-well:     #0d0f14;
+  --surface-well-hov: #14171f;
+  --surface-backdrop: rgba(3, 4, 7, 0.64);
+
+  /* Glass Chrome */
+  --veil-rail:     rgba(9, 11, 16, 0.72);
+  --veil-bar:      rgba(11, 13, 19, 0.66);
+  --veil-pop:      rgba(20, 23, 31, 0.86);
+  --veil-head:     rgba(16, 19, 26, 0.86);
+  --blur-chrome:   24px;
+  --blur-overlay:  30px;
+  --saturate:      1.6;
+  --edge-glass:    inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --top-light:     rgba(255, 255, 255, 0.05);
+  --chrome-solid-fallback: #12141a;
+
+  /* Text — soft white, never harsh pure #fff */
+  --text-primary:   #f2f4f8;
+  --text-hero:      #f2f4f8;
+  --text-secondary: #b7bfcb;
+  --text-muted:     #8a93a2;
+  --text-disabled:  #646b77;
+  --text-inverse:   #0a0b0e;
+
+  /* Borders / Hairlines */
+  --border-subtle:  rgba(255, 255, 255, 0.062);
+  --border-default: rgba(255, 255, 255, 0.10);
+  --border-strong:  rgba(255, 255, 255, 0.18);
+  --border-input:   rgba(255, 255, 255, 0.12);
+
+  /* Brand Actions — Chrono-Campus luminous orange */
+  --action-primary:       #f97316;
+  --action-primary-hover: #fb923c;
+  --action-primary-ink:   #1a0a04;
+  --action-soft-bg:       rgba(249, 115, 22, 0.14);
+  --action-soft-border:   rgba(249, 115, 22, 0.36);
+  --action-soft-ink:      #fdba74;
+  --glow-brand:           0 0 0 1px rgba(249, 115, 22, 0.40), 0 6px 22px -6px rgba(249, 115, 22, 0.40);
+  --accent-glow:          rgba(249, 115, 22, 0.35);
+
+  /* Status Feedback — vivid dot + pastel readable ink */
+  --status-success-dot:    #34d399;
+  --status-success-text:   #a7f3d0;
+  --status-success-bg:     rgba(52, 211, 153, 0.14);
+  --status-success-border: rgba(52, 211, 153, 0.36);
+
+  --status-warning-dot:    #fbbf24;
+  --status-warning-text:   #fde68a;
+  --status-warning-bg:     rgba(251, 191, 36, 0.14);
+  --status-warning-border: rgba(251, 191, 36, 0.36);
+
+  --status-error-dot:      #f43f5e;
+  --status-error-text:     #fda4af;
+  --status-error-bg:       rgba(244, 63, 94, 0.15);
+  --status-error-border:   rgba(244, 63, 94, 0.38);
+
+  --status-info-dot:       #60a5fa;
+  --status-info-text:      #bfdbfe;
+  --status-info-bg:        rgba(96, 165, 250, 0.14);
+  --status-info-border:    rgba(96, 165, 250, 0.36);
+
+  /* Depth & Tactile Dark Neomorphism */
+  --shadow-ambient:  0 1px 2px rgba(0, 0, 0, 0.55);
+  --shadow-card:     0 1px 2px rgba(0, 0, 0, 0.55), 0 12px 28px -18px rgba(0, 0, 0, 0.85);
+  --shadow-hover:    0 4px 12px rgba(0, 0, 0, 0.55), 0 22px 44px -20px rgba(0, 0, 0, 0.92);
+  --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.62), 0 36px 80px -28px rgba(0, 0, 0, 0.96);
+  --shadow-rail:     inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 32px rgba(0, 0, 0, 0.55);
+  --neu-raise:       -3px -3px 8px rgba(255, 255, 255, 0.032), 4px 4px 10px rgba(0, 0, 0, 0.60);
+  --neu-press:       inset -2px -2px 5px rgba(255, 255, 255, 0.03), inset 3px 3px 7px rgba(0, 0, 0, 0.64);
+
+  /* Focus ring */
+  --focus-ring: 0 0 0 3px rgba(249, 115, 22, 0.25);
+
+  /* Charts */
+  --chart-grid:    rgba(255, 255, 255, 0.07);
+  --chart-axis:    #8a93a2;
+  --chart-primary: #f97316;
+  --chart-present: #34d399;
+  --chart-late:    #fbbf24;
+  --chart-absent:  #f43f5e;
+  --chart-leave:   #60a5fa;
+
+  --scroll-thumb:       rgba(255, 255, 255, 0.18);
+  --scroll-thumb-hover: rgba(255, 255, 255, 0.30);
+  --bg-wave:            url('../assets/dashboard-waves-dark.svg');
+}
