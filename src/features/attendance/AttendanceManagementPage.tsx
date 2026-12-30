@@ -9,6 +9,7 @@ export function AttendanceManagementPage({ historyOnly = false }: { historyOnly?
   const { user } = useAuth();
   const { db } = useData();
   const [tab, setTab] = useState<'submissions' | 'corrections'>('submissions');
+  const [visibleSubs, setVisibleSubs] = useState(40);
 
   const isTeacher = user?.role === 'teacher';
   const submissions = useMemo(() => {
@@ -61,16 +62,16 @@ export function AttendanceManagementPage({ historyOnly = false }: { historyOnly?
           <DataTableWrap>
             <table className="ca-table" style={{ minWidth: 720 }}>
               <thead>
-                <tr style={{ background: 'var(--surface-sunken)', borderBottom: '1px solid var(--border-default)', textAlign: 'left' }}>
-                  <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Date</th>
-                  <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Class & Section</th>
-                  <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Submitted By</th>
-                  <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Totals</th>
-                  <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Revision</th>
+                <tr>
+                  <th>Date</th>
+                  <th>Class & Section</th>
+                  <th>Submitted By</th>
+                  <th>Totals</th>
+                  <th>Revision</th>
                 </tr>
               </thead>
               <tbody>
-                {submissions.slice(0, 40).map((sub) => {
+                {submissions.slice(0, visibleSubs).map((sub) => {
                   const cls = db.classes.find((c) => c.id === sub.classId);
                   const sec = db.sections.find((s) => s.id === sub.sectionId);
                   const teacher = db.teachers.find((t) => t.id === sub.submittedByTeacherId);
@@ -101,18 +102,30 @@ export function AttendanceManagementPage({ historyOnly = false }: { historyOnly?
               </tbody>
             </table>
           </DataTableWrap>
+          {submissions.length > visibleSubs && (
+            <div style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--fs-xs)', color: 'var(--text-muted)', borderTop: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+              <span>Showing {visibleSubs} of {submissions.length} submissions.</span>
+              <button
+                type="button"
+                onClick={() => setVisibleSubs((n) => n + 40)}
+                className="ca-btn ca-btn-secondary ca-btn-sm"
+              >
+                Load more ({Math.min(40, submissions.length - visibleSubs)})
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="ca-card" style={{ overflow: 'hidden' }}>
           <DataTableWrap>
             <table className="ca-table" style={{ minWidth: 680 }}>
               <thead>
-                <tr style={{ background: 'var(--surface-sunken)', borderBottom: '1px solid var(--border-default)', textAlign: 'left' }}>
-                  <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Subject</th>
-                  <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Date</th>
-                  <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Change</th>
-                  <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Reason</th>
-                  <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>By</th>
+                <tr>
+                  <th>Subject</th>
+                  <th>Date</th>
+                  <th>Change</th>
+                  <th>Reason</th>
+                  <th>By</th>
                 </tr>
               </thead>
               <tbody>
@@ -137,6 +150,18 @@ export function AttendanceManagementPage({ historyOnly = false }: { historyOnly?
               </tbody>
             </table>
           </DataTableWrap>
+          {submissions.length > visibleSubs && (
+            <div style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--fs-xs)', color: 'var(--text-muted)', borderTop: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+              <span>Showing {visibleSubs} of {submissions.length} submissions.</span>
+              <button
+                type="button"
+                onClick={() => setVisibleSubs((n) => n + 40)}
+                className="ca-btn ca-btn-secondary ca-btn-sm"
+              >
+                Load more ({Math.min(40, submissions.length - visibleSubs)})
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

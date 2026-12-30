@@ -84,13 +84,44 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((open) => !open);
-      } else if (e.key === 'Escape' && moreOpen) {
-        setMoreOpen(false);
+      } else if (e.key === 'Escape' && moreOpen && !paletteOpen) {
+        const openDialogs = document.querySelectorAll('[role="dialog"]');
+        if (openDialogs.length <= 1) {
+          setMoreOpen(false);
+          tabRefs.current[4]?.focus();
+        }
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [moreOpen]);
+  }, [moreOpen, paletteOpen]);
+
+  // Move focus into Mobile More sheet when opened & trap Tab inside it
+  useEffect(() => {
+    if (!moreOpen || isDesktop) return;
+    const sheet = moreRef.current;
+    if (!sheet) return;
+    const firstBtn = sheet.querySelector<HTMLElement>('button:not([disabled])');
+    firstBtn?.focus();
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || paletteOpen) return;
+      const focusables = sheet.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onTab);
+    return () => document.removeEventListener('keydown', onTab);
+  }, [moreOpen, isDesktop, paletteOpen]);
 
   // Sync admin category pill to active route & scroll content to top on route change
   useEffect(() => {
@@ -126,16 +157,16 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
       return;
     }
 
-    const mm = gsap.matchMedia();
-    mm.add('(prefers-reduced-motion: no-preference)', () => {
-      const tl = gsap.timeline({ defaults: { overwrite: 'auto' } });
-      tl.to(lens, { x: nextLeft, width: nextWidth, duration: 0.46, ease: 'elastic.out(1, 0.72)' }, 0)
-        .to(lens, { scaleX: 1.2, scaleY: 0.82, duration: 0.12, ease: 'power2.out' }, 0)
-        .to(lens, { scaleX: 1, scaleY: 1, duration: 0.34, ease: 'elastic.out(1.15, 0.5)' }, 0.12);
-    });
-    mm.add('(prefers-reduced-motion: reduce)', () => {
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) {
       gsap.to(lens, { x: nextLeft, width: nextWidth, autoAlpha: 1, duration: 0.14, ease: 'power2.out', overwrite: 'auto' });
-    });
+      return;
+    }
+
+    const tl = gsap.timeline({ defaults: { overwrite: 'auto' } });
+    tl.to(lens, { x: nextLeft, width: nextWidth, duration: 0.46, ease: 'elastic.out(1, 0.72)' }, 0)
+      .to(lens, { scaleX: 1.2, scaleY: 0.82, duration: 0.12, ease: 'power2.out' }, 0)
+      .to(lens, { scaleX: 1, scaleY: 1, duration: 0.34, ease: 'elastic.out(1.15, 0.5)' }, 0.12);
   }, []);
 
   useGSAP(
@@ -307,6 +338,7 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
       {/* Navigation Links */}
       <nav
         aria-label={`${user.role} navigation`}
+        className="ca-rail-nav-scroll"
         style={{
           flex: 1,
           minHeight: 0,
@@ -387,7 +419,7 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
                             height: 19,
                             paddingInline: 6,
                             borderRadius: 'var(--radius-pill)',
-                            background: isActive ? 'rgba(26, 10, 4, 0.22)' : 'var(--action-primary)',
+                            background: isActive ? 'color-mix(in srgb, var(--action-primary-ink) 22%, transparent)' : 'var(--action-primary)',
                             color: 'var(--action-primary-ink)',
                             fontSize: '11px',
                             fontWeight: 800,

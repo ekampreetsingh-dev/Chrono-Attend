@@ -1,4 +1,5 @@
-import { CheckCheck, Bell } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { CheckCheck, Bell, Search } from 'lucide-react';
 import { useAuth } from '../../app/AuthContext';
 import { useData } from '../../app/DataContext';
 import { formatTimeAgo } from '../../lib/format';
@@ -73,26 +74,56 @@ export function NotificationsPage() {
 
 export function AuditLogsPage() {
   const { db } = useData();
+  const [search, setSearch] = useState('');
+  const [visibleCount, setVisibleCount] = useState(50);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return db.auditLogs;
+    return db.auditLogs.filter(
+      (log) =>
+        log.actorName.toLowerCase().includes(q) ||
+        log.action.toLowerCase().includes(q) ||
+        log.summary.toLowerCase().includes(q) ||
+        (log.details ?? '').toLowerCase().includes(q),
+    );
+  }, [db.auditLogs, search]);
+
   return (
     <div>
       <PageHeader
         title="Audit Logs"
         subtitle="Immutable chronological record of attendance submissions, corrections, leave decisions, and device events."
-        badge={<Badge label={`${db.auditLogs.length} events`} tone="info" />}
+        badge={<Badge label={`${filtered.length} events`} tone="info" />}
       />
+      <div className="ca-card" style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
+        <label htmlFor="audit-q" className="ca-label">Search audit trail</label>
+        <div style={{ position: 'relative', maxWidth: 420 }}>
+          <Search size={16} aria-hidden="true" style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+          <input
+            id="audit-q"
+            type="search"
+            value={search}
+            onChange={(e) => { setSearch(e.target.value); setVisibleCount(50); }}
+            placeholder="Actor, action code, summary, or details…"
+            className="ca-input"
+            style={{ paddingLeft: 36 }}
+          />
+        </div>
+      </div>
       <div className="ca-card" style={{ overflow: 'hidden' }}>
         <DataTableWrap>
           <table className="ca-table" style={{ minWidth: 760 }}>
             <thead>
-              <tr style={{ background: 'var(--surface-sunken)', borderBottom: '1px solid var(--border-default)', textAlign: 'left' }}>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>When</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Actor</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Action</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Summary & Details</th>
+              <tr>
+                <th>When</th>
+                <th>Actor</th>
+                <th>Action</th>
+                <th>Summary & Details</th>
               </tr>
             </thead>
             <tbody>
-              {db.auditLogs.map((log) => (
+              {filtered.slice(0, visibleCount).map((log) => (
                 <tr key={log.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                   <td className="ca-tabular" style={{ padding: '12px 16px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                     {formatTimeAgo(log.createdAt)}
@@ -110,9 +141,24 @@ export function AuditLogsPage() {
                   </td>
                 </tr>
               ))}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={4} style={{ padding: 'var(--space-8)', textAlign: 'center', color: 'var(--text-muted)' }}>
+                    No audit events match this search query.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </DataTableWrap>
+        {filtered.length > visibleCount && (
+          <div style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--fs-xs)', color: 'var(--text-muted)', borderTop: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <span>Showing {visibleCount} of {filtered.length} events.</span>
+            <button type="button" onClick={() => setVisibleCount((n) => n + 50)} className="ca-btn ca-btn-secondary ca-btn-sm">
+              Load more ({Math.min(50, filtered.length - visibleCount)})
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

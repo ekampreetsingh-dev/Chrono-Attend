@@ -94,11 +94,10 @@ export function exportToExcel(
   triggerDownload(new Blob([xml], { type: 'application/vnd.ms-excel;charset=utf-8;' }), finalName);
 }
 
-export function exportToPrintablePdf(title: string, subtitle: string, headers: string[], rows: Array<Array<string | number | null | undefined>>): void {
+export function exportToPrintablePdf(title: string, subtitle: string, headers: string[], rows: Array<Array<string | number | null | undefined>>): boolean {
   const win = window.open('', '_blank', 'width=1024,height=720');
   if (!win) {
-    window.print();
-    return;
+    return false;
   }
   const headCells = headers.map((h) => `<th>${escapeXml(h)}</th>`).join('');
   const bodyRows = rows
@@ -129,8 +128,9 @@ export function exportToPrintablePdf(title: string, subtitle: string, headers: s
   </header>
   <table><thead><tr>${headCells}</tr></thead><tbody>${bodyRows}</tbody></table>
   <footer><span>ChronoAttend — Intelligent Attendance Operations</span><span>${rows.length} rows</span></footer>
-  <script>window.onload = function(){ window.print(); };</script>
+  <script>setTimeout(function(){ window.focus(); window.print(); }, 180);</script>
 </body>
 </html>`);
   win.document.close();
+  return true;
 }

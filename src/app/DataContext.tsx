@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type {
   AttendanceEvent,
   BiometricDevice,
@@ -20,7 +20,7 @@ import type {
 import { loadDemoDatabase, resetDemoDatabase, saveDemoDatabase, isSupabaseConfigured } from '../data/demoStore';
 import { parseBiometricCsvLog } from '../data/biometricAdapters';
 import { daysBetweenInclusive, processIncomingPunch, resolveTeacherDailyStatus } from '../lib/attendanceEngine';
-import { getInitials } from '../lib/format';
+import { getInitials, todayIso } from '../lib/format';
 
 interface ActorInfo {
   name: string;
@@ -30,6 +30,7 @@ interface ActorInfo {
 interface DataContextValue {
   db: DemoDatabase;
   providerMode: 'demo' | 'supabase';
+  storageWarning: boolean;
   resetDemo: () => void;
 
   // Teacher Attendance
@@ -139,6 +140,10 @@ interface DataContextValue {
 
 const DataContext = createContext<DataContextValue | null>(null);
 
+function uid(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
 function appendAudit(
   db: DemoDatabase,
   actor: ActorInfo,
@@ -150,7 +155,7 @@ function appendAudit(
 ): DemoDatabase['auditLogs'] {
   return [
     {
-      id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: uid('aud'),
       actorName: actor.name,
       actorRole: actor.role,
       action,
@@ -166,18 +171,26 @@ function appendAudit(
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const [db, setDb] = useState<DemoDatabase>(() => loadDemoDatabase());
+  const [storageWarning, setStorageWarning] = useState(false);
+  const dbRef = useRef(db);
+  dbRef.current = db;
   const providerMode: 'demo' | 'supabase' = isSupabaseConfigured() ? 'supabase' : 'demo';
 
   useEffect(() => {
-    saveDemoDatabase(db);
+    const saved = saveDemoDatabase(db);
+    setStorageWarning(!saved);
   }, [db]);
 
   const mutate = useCallback((updater: (prev: DemoDatabase) => DemoDatabase) => {
-    setDb((prev) => updater(prev));
+    const next = updater(dbRef.current);
+    dbRef.current = next;
+    setDb(next);
   }, []);
 
   const resetDemo = useCallback(() => {
-    setDb(resetDemoDatabase());
+    const fresh = resetDemoDatabase();
+    dbRef.current = fresh;
+    setDb(fresh);
   }, []);
 
   const correctTeacherAttendance = useCallback(
@@ -217,7 +230,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           checkOut: params.checkOut || undefined,
           source: 'manual' as const,
           deviceId: prevRec?.deviceId,
-          lateMinutes: params.status === 'late' ? Math.max(resolved.lateMinutes, 1) : resolved.lateMinutes,
+          lateMinutes: resolved.lateMinutes,
           remarks: params.reason,
           correctedBy: actor.name,
           correctedAt: now,
@@ -230,7 +243,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         else nextAttendance.push(nextRec);
 
         const correction = {
-          id: `corr-${Date.now()}`,
+          id: uid('corr'),
           entityType: 'teacher_attendance' as const,
           entityId: nextRec.id,
           subjectName: teacher?.fullName ?? params.teacherId,
@@ -276,6 +289,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
       actor: ActorInfo & { teacherId?: string },
     ) => {
       let result = { ok: true, message: 'Attendance submitted.' };
+      if (params.date > todayIso()) {
+        return { ok: false, message: 'Cannot submit student attendance for a future date.' };
+      }
       mutate((prev) => {
         const cls = prev.classes.find((c) => c.id === params.classId);
         const sec = prev.sections.find((s) => s.id === params.sectionId);
@@ -283,6 +299,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
           (s) => s.sectionId === params.sectionId && s.date === params.date,
         );
         const existing = existingIdx >= 0 ? prev.studentSubmissions[existingIdx] : undefined;
+        if (existing?.locked && actor.role !== 'admin') {
+          result = {
+            ok: false,
+            message: 'This past submission is locked and can only be modified by an administrator.',
+          };
+          return prev;
+        }
         const now = new Date().toISOString();
         const subId = existing?.id ?? `sub-${params.sectionId}-${params.date}`;
 
@@ -338,7 +361,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         const corrections = existing && params.overwriteReason
           ? [
               {
-                id: `corr-${Date.now()}`,
+                id: uid('corr'),
                 entityType: 'student_attendance' as const,
                 entityId: subId,
                 subjectName: `${cls?.name ?? ''} ${sec?.name ?? ''}`.trim(),
@@ -369,7 +392,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           corrections,
           notifications: [
             {
-              id: `n-${Date.now()}`,
+              id: uid('n'),
               recipientRole: 'admin' as const,
               category: 'attendance' as const,
               severity: 'success' as const,
@@ -409,7 +432,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     ) => {
       const now = new Date().toISOString();
       const created: LeaveApplication = {
-        id: `lv-${Date.now()}`,
+        id: uid('lv'),
         teacherId: params.teacherId,
         category: params.category,
         startDate: params.startDate,
@@ -426,7 +449,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           leaves: [created, ...prev.leaves],
           notifications: [
             {
-              id: `n-${Date.now()}`,
+              id: uid('n'),
               recipientRole: 'admin',
               category: 'leave',
               severity: 'warning',
@@ -484,20 +507,32 @@ export function DataProvider({ children }: { children: ReactNode }) {
         if (params.decision === 'approved') {
           const start = Date.parse(`${leave.startDate}T12:00:00Z`);
           const end = Date.parse(`${leave.endDate}T12:00:00Z`);
+          const holidayDates = new Set(prev.settings.holidays.map((h) => h.date));
           for (let ts = start; ts <= end; ts += 86_400_000) {
-            const iso = new Date(ts).toISOString().slice(0, 10);
+            const dt = new Date(ts);
+            const iso = dt.toISOString().slice(0, 10);
+            if (holidayDates.has(iso) || prev.settings.weeklyOffDays.includes(dt.getUTCDay())) {
+              continue;
+            }
             const idx = nextTeacherAttendance.findIndex(
               (r) => r.teacherId === leave.teacherId && r.date === iso,
             );
+            const prior = idx >= 0 ? nextTeacherAttendance[idx] : undefined;
+            const punchNote =
+              prior && (prior.checkIn || prior.checkOut)
+                ? ` (prior punch preserved: ${prior.checkIn ?? '—'}–${prior.checkOut ?? '—'})`
+                : '';
             const rec = {
-              id: idx >= 0 ? nextTeacherAttendance[idx].id : `ta-${leave.teacherId}-${iso}`,
+              id: prior ? prior.id : `ta-${leave.teacherId}-${iso}`,
               teacherId: leave.teacherId,
               date: iso,
               status: 'on_leave' as const,
+              checkIn: prior?.checkIn,
+              checkOut: prior?.checkOut,
               source: 'leave' as const,
               lateMinutes: 0,
-              remarks: `Approved ${leave.category} leave`,
-              version: (idx >= 0 ? nextTeacherAttendance[idx].version : 0) + 1,
+              remarks: `Approved ${leave.category} leave${punchNote}`,
+              version: (prior ? prior.version : 0) + 1,
               updatedAt: now,
             };
             if (idx >= 0) nextTeacherAttendance[idx] = rec;
@@ -511,7 +546,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           teacherAttendance: nextTeacherAttendance,
           notifications: [
             {
-              id: `n-${Date.now()}`,
+              id: uid('n'),
               recipientRole: 'teacher',
               category: 'leave',
               severity: params.decision === 'approved' ? 'success' : 'error',
@@ -544,7 +579,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     ) => {
       const created: BiometricDevice = {
         ...input,
-        id: `dev-${Date.now()}`,
+        id: uid('dev'),
         connectivity: input.protocol === 'demo_simulation' ? 'demo_simulation' : 'disconnected',
         clockOffsetSeconds: 0,
         totalEventsReceived: 0,
@@ -606,8 +641,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const mapDeviceUserToTeacher = useCallback(
     (teacherId: string, deviceUserId: string, actor: ActorInfo) => {
+      const normalized = deviceUserId.trim().toUpperCase();
       mutate((prev) => {
         const teacher = prev.teachers.find((t) => t.id === teacherId);
+        const duplicate = normalized
+          ? prev.teachers.find(
+              (t) => t.id !== teacherId && t.deviceUserId?.trim().toUpperCase() === normalized,
+            )
+          : undefined;
+        if (duplicate) return prev;
         return {
           ...prev,
           teachers: prev.teachers.map((t) =>
@@ -795,18 +837,34 @@ export function DataProvider({ children }: { children: ReactNode }) {
       input: Omit<Teacher, 'id' | 'employeeCode' | 'joinDate' | 'status' | 'approvalStatus'>,
       actor: ActorInfo,
     ) => {
-      const nextNum = 101 + db.teachers.length;
+      const teacherId = uid('t');
+      const nextNum = 101 + dbRef.current.teachers.length;
+      const approvalStatus = actor.role === 'admin' ? 'approved' : 'pending';
       const created: Teacher = {
         ...input,
-        id: `t-${Date.now()}`,
+        id: teacherId,
         employeeCode: `TCH-${nextNum}`,
-        joinDate: new Date().toISOString().slice(0, 10),
+        joinDate: todayIso(),
         status: 'active',
-        approvalStatus: actor.role === 'admin' ? 'approved' : 'pending',
+        approvalStatus,
+      };
+      const linkedProfile: Profile = {
+        id: uid('u'),
+        email: created.email,
+        fullName: created.fullName,
+        role: 'teacher',
+        approvalStatus,
+        teacherId: created.id,
+        phone: created.phone,
+        avatarInitials: getInitials(created.fullName),
+        createdAt: new Date().toISOString(),
       };
       mutate((prev) => ({
         ...prev,
         teachers: [...prev.teachers, created],
+        profiles: prev.profiles.some((p) => p.email.toLowerCase() === created.email.toLowerCase())
+          ? prev.profiles
+          : [...prev.profiles, linkedProfile],
         auditLogs: appendAudit(
           prev,
           actor,
@@ -819,7 +877,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }));
       return created;
     },
-    [db.teachers.length, mutate],
+    [mutate],
   );
 
   const setTeacherApproval = useCallback(
@@ -830,6 +888,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
           ...prev,
           teachers: prev.teachers.map((t) =>
             t.id === teacherId ? { ...t, approvalStatus: status } : t,
+          ),
+          profiles: prev.profiles.map((p) =>
+            p.teacherId === teacherId ? { ...p, approvalStatus: status } : p,
           ),
           auditLogs: appendAudit(
             prev,
@@ -849,7 +910,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     (input: Omit<Student, 'id' | 'status'>, actor: ActorInfo) => {
       const created: Student = {
         ...input,
-        id: `stu-${Date.now()}`,
+        id: `stu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         status: 'active',
       };
       mutate((prev) => ({
@@ -878,7 +939,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           ...prev,
           classAssignments: [
             ...prev.classAssignments,
-            { ...input, id: `ca-${Date.now()}` },
+            { ...input, id: `ca-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` },
           ],
           auditLogs: appendAudit(
             prev,
@@ -938,18 +999,32 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const updateProfileLocal = useCallback(
     (profileId: string, partial: Partial<Pick<Profile, 'fullName' | 'phone'>>) => {
-      mutate((prev) => ({
-        ...prev,
-        profiles: prev.profiles.map((p) =>
-          p.id === profileId
-            ? {
-                ...p,
-                ...partial,
-                avatarInitials: partial.fullName ? getInitials(partial.fullName) : p.avatarInitials,
-              }
-            : p,
-        ),
-      }));
+      mutate((prev) => {
+        const target = prev.profiles.find((p) => p.id === profileId);
+        return {
+          ...prev,
+          profiles: prev.profiles.map((p) =>
+            p.id === profileId
+              ? {
+                  ...p,
+                  ...partial,
+                  avatarInitials: partial.fullName ? getInitials(partial.fullName) : p.avatarInitials,
+                }
+              : p,
+          ),
+          teachers: target?.teacherId
+            ? prev.teachers.map((t) =>
+                t.id === target.teacherId
+                  ? {
+                      ...t,
+                      ...(partial.fullName ? { fullName: partial.fullName } : {}),
+                      ...(partial.phone !== undefined ? { phone: partial.phone } : {}),
+                    }
+                  : t,
+              )
+            : prev.teachers,
+        };
+      });
     },
     [mutate],
   );
@@ -959,6 +1034,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       value={{
         db,
         providerMode,
+        storageWarning,
         resetDemo,
         correctTeacherAttendance,
         submitStudentAttendance,

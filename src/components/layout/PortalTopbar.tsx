@@ -33,10 +33,22 @@ export function PortalTopbar({
 
   useEffect(() => {
     if (!menuOpen) return;
+    let rafId = 0;
     const place = () => {
       const rect = triggerRef.current?.getBoundingClientRect();
       if (!rect) return;
+      if (rect.width === 0 && rect.height === 0) {
+        setMenuOpen(false);
+        return;
+      }
       setCoords({ top: rect.bottom + 8, right: Math.max(12, window.innerWidth - rect.right) });
+    };
+    const onScrollOrResize = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        place();
+      });
     };
     place();
     const onDown = (e: MouseEvent) => {
@@ -45,13 +57,20 @@ export function PortalTopbar({
       setMenuOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setMenuOpen(false);
+        triggerRef.current?.focus();
+      }
     };
-    window.addEventListener('resize', place, { passive: true });
+    window.addEventListener('resize', onScrollOrResize, { passive: true });
+    window.addEventListener('scroll', onScrollOrResize, { passive: true, capture: true });
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('resize', place);
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('scroll', onScrollOrResize, { capture: true });
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
     };

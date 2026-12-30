@@ -51,7 +51,7 @@ export const ADMIN_CATEGORIES: AdminCategory[] = [
     items: [
       { id: 'overview', label: 'Overview', shortLabel: 'Home', icon: LayoutDashboard, group: 'Attendance Operations' },
       { id: 'teacher-attendance', label: 'Teacher Attendance', shortLabel: 'Staff', icon: UserCheck, group: 'Attendance Operations' },
-      { id: 'student-attendance', label: 'Student Attendance', shortLabel: 'Students', icon: GraduationCap, group: 'Attendance Operations' },
+      { id: 'student-attendance', label: 'Student Attendance', shortLabel: 'Roll', icon: GraduationCap, group: 'Attendance Operations' },
       { id: 'attendance-management', label: 'Attendance Management', shortLabel: 'Records', icon: ClipboardCheck, group: 'Attendance Operations' },
       { id: 'leave-management', label: 'Leave Management', shortLabel: 'Leaves', icon: CalendarClock, group: 'Attendance Operations', badgeKey: 'pendingLeaves' },
     ],

@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="ChronoAttend — Intelligent school attendance operations platform with biometric device readiness, leave workflows, and audit trails." />
     <meta name="color-scheme" content="light dark" />
     <title>ChronoAttend — Attendance Operations</title>
@@ -14,6 +14,12 @@
           var resolved = saved === 'dark' || saved === 'light' ? saved : (sysDark ? 'dark' : 'light');
           document.documentElement.setAttribute('data-theme', resolved);
           document.documentElement.style.colorScheme = resolved;
+          var eff = localStorage.getItem('chronoattend_effects_mode') || 'auto';
+          var reduceTrans = window.matchMedia('(prefers-reduced-transparency: reduce)').matches;
+          var lowMem = typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 4;
+          var lowCores = typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4;
+          var resolvedEff = eff === 'full' || eff === 'lite' ? eff : (reduceTrans || lowMem || lowCores ? 'lite' : 'full');
+          document.documentElement.setAttribute('data-effects', resolvedEff);
         } catch (e) {}
       })();
     </script>

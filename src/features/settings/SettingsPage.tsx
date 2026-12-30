@@ -12,7 +12,7 @@ const MAX_LOGO_BYTES = 512 * 1024; // 512 KB cap for crisp icons & safe localSto
 
 export function SettingsPage({ profileOnly = false }: { profileOnly?: boolean }) {
   const { user } = useAuth();
-  const { db, providerMode, updateSettings, updateProfileLocal, resetDemo } = useData();
+  const { db, providerMode, storageWarning, updateSettings, updateProfileLocal, resetDemo } = useData();
   const { preference, setPreference, effectsMode, resolvedEffects, setEffectsMode } = useTheme();
   const { pushToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -134,6 +134,22 @@ export function SettingsPage({ profileOnly = false }: { profileOnly?: boolean })
       />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
+        {storageWarning && (
+          <div
+            role="alert"
+            className="ca-card"
+            style={{
+              padding: 'var(--space-3) var(--space-4)',
+              borderColor: 'var(--status-warning-border)',
+              background: 'var(--status-warning-bg)',
+              color: 'var(--status-warning-text)',
+              fontSize: 'var(--fs-xs)',
+              fontWeight: 600,
+            }}
+          >
+            Browser storage quota is full. Recent changes (such as a large logo) may not persist after refreshing — try a smaller .png/.ico file or reset demo data.
+          </div>
+        )}
         {/* School Branding: Name + .png / .ico Logo Upload */}
         {!profileOnly && user?.role === 'admin' && (
           <form onSubmit={handleSaveBranding} className="ca-card" style={{ padding: 'var(--space-5)' }}>
@@ -389,6 +405,14 @@ export function SettingsPage({ profileOnly = false }: { profileOnly?: boolean })
               onClick={() => {
                 resetDemo();
                 setSchoolName('Meridian Senior Secondary School');
+                setGraceMinutes(10);
+                setDuplicateWindow(2);
+                setWorkStart('08:00');
+                setWorkEnd('14:30');
+                setAllowHalfDay(true);
+                setFullName(user?.fullName ?? '');
+                setPhone(user?.phone ?? '');
+                setLogoError(null);
                 pushToast({ title: 'Demo data reset', description: 'Restored original seed dataset.', tone: 'info' });
               }}
               className="ca-btn ca-btn-danger"

@@ -41,6 +41,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (r: RouteId) => void
     const teachersAbsent = todayTeacherRecs.filter((r) => r.status === 'absent').length;
     const teachersOnLeave = todayTeacherRecs.filter((r) => r.status === 'on_leave').length;
     const teachersLate = todayTeacherRecs.filter((r) => r.status === 'late').length;
+    const teachersIncomplete = todayTeacherRecs.filter((r) => r.status === 'incomplete_punch').length;
 
     const totalStudents = db.students.length;
     const todaySubs = db.studentSubmissions.filter((s) => s.date === today);
@@ -56,6 +57,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (r: RouteId) => void
       teachersAbsent,
       teachersOnLeave,
       teachersLate,
+      teachersIncomplete,
       totalStudents,
       studentsPresent,
       studentsAbsent,
@@ -103,13 +105,22 @@ export function AdminOverview({ onNavigate }: { onNavigate: (r: RouteId) => void
   }, [db.classes, db.sections, db.studentSubmissions, db.students, today]);
 
   const teacherRate = stats.totalTeachers > 0 ? Math.round((stats.teachersPresent / stats.totalTeachers) * 100) : 0;
+  const holidayToday = db.settings.holidays.find((h) => h.date === today);
+  const isWeeklyOffToday = db.settings.weeklyOffDays.includes(new Date(`${today}T12:00:00Z`).getUTCDay());
+  const nonWorkingLabel = holidayToday ? `Holiday · ${holidayToday.name}` : isWeeklyOffToday ? 'Weekly Off' : null;
 
   return (
     <div>
       <PageHeader
         title="Operations Overview"
         subtitle={`Live attendance snapshot for ${today} across ${stats.totalSections} sections and ${db.devices.length} biometric terminals.`}
-        badge={<Badge label={`${teacherRate}% Staff Active`} tone="success" />}
+        badge={
+          nonWorkingLabel ? (
+            <Badge label={nonWorkingLabel} tone="info" />
+          ) : (
+            <Badge label={`${teacherRate}% Staff Active`} tone="success" />
+          )
+        }
         actions={
           <>
             <button type="button" onClick={() => onNavigate('teacher-attendance')} className="ca-btn ca-btn-secondary">
@@ -137,7 +148,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (r: RouteId) => void
         <KpiCard
           label="Teachers Present"
           value={stats.teachersPresent}
-          subtitle={`${stats.teachersLate} late arrivals today`}
+          subtitle={`${stats.teachersLate} late${stats.teachersIncomplete > 0 ? ` · ${stats.teachersIncomplete} incomplete punch` : ' arrivals today'}`}
           icon={UserCheck}
           tone="success"
           onClick={() => onNavigate('teacher-attendance')}
@@ -232,12 +243,15 @@ export function AdminOverview({ onNavigate }: { onNavigate: (r: RouteId) => void
                 <YAxis stroke="var(--chart-axis)" fontSize={12} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip
                   contentStyle={{
-                    background: 'var(--surface-overlay)',
+                    background: 'var(--surface-raised)',
                     border: '1px solid var(--border-strong)',
                     borderRadius: 10,
                     color: 'var(--text-primary)',
+                    boxShadow: 'var(--shadow-elevated)',
                     fontSize: 12,
                   }}
+                  labelStyle={{ color: 'var(--text-hero)', fontWeight: 600, marginBottom: 4 }}
+                  itemStyle={{ color: 'var(--text-primary)' }}
                 />
                 <Area type="monotone" dataKey="present" name="On time" stroke="var(--chart-present)" strokeWidth={2.2} fill="url(#caPresentGrad)" />
                 <Area type="monotone" dataKey="late" name="Late / Partial" stroke="var(--chart-late)" strokeWidth={2} fill="url(#caLateGrad)" />
@@ -255,20 +269,40 @@ export function AdminOverview({ onNavigate }: { onNavigate: (r: RouteId) => void
           </div>
           <div style={{ width: '100%', height: 260 }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={classSummary} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
+              <BarChart data={classSummary} margin={{ top: 8, right: 12, left: -18, bottom: 20 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
-                <XAxis dataKey="name" stroke="var(--chart-axis)" fontSize={11} tickLine={false} axisLine={false} />
+                <XAxis
+                  dataKey="name"
+                  stroke="var(--chart-axis)"
+                  fontSize={10.5}
+                  tickLine={false}
+                  axisLine={false}
+                  interval={0}
+                  angle={-24}
+                  textAnchor="end"
+                  height={48}
+                  tickFormatter={(v: string) =>
+                    v
+                      .replace(/^Grade\s+/i, '')
+                      .replace(/\bScience\b/i, 'Sci')
+                      .replace(/\bCommerce\b/i, 'Com')
+                      .replace(/\bHumanities\b/i, 'Hum')
+                  }
+                />
                 <YAxis stroke="var(--chart-axis)" fontSize={12} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip
                   contentStyle={{
-                    background: 'var(--surface-overlay)',
+                    background: 'var(--surface-raised)',
                     border: '1px solid var(--border-strong)',
                     borderRadius: 10,
                     color: 'var(--text-primary)',
+                    boxShadow: 'var(--shadow-elevated)',
                     fontSize: 12,
                   }}
+                  labelStyle={{ color: 'var(--text-hero)', fontWeight: 600, marginBottom: 4 }}
+                  itemStyle={{ color: 'var(--text-primary)' }}
                 />
-                <Bar dataKey="enrolled" name="Enrolled" fill="var(--border-strong)" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="enrolled" name="Enrolled" fill="var(--text-disabled)" radius={[6, 6, 0, 0]} />
                 <Bar dataKey="present" name="Present" fill="var(--chart-primary)" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>

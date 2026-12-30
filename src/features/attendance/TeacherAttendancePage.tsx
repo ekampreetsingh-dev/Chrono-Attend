@@ -43,16 +43,24 @@ export function TeacherAttendancePage({ teacherSelfOnly = false }: { teacherSelf
   const [formError, setFormError] = useState<string | null>(null);
 
   const isAdmin = user?.role === 'admin' && !teacherSelfOnly;
+  const selfTeacherId = user?.teacherId ?? '';
+
+  const defaultStatusForDate = useMemo(() => {
+    if (db.settings.holidays.some((h) => h.date === selectedDate)) return 'holiday' as TeacherAttendanceStatus;
+    const dow = new Date(`${selectedDate}T12:00:00Z`).getUTCDay();
+    if (db.settings.weeklyOffDays.includes(dow)) return 'weekly_off' as TeacherAttendanceStatus;
+    return 'absent' as TeacherAttendanceStatus;
+  }, [db.settings.holidays, db.settings.weeklyOffDays, selectedDate]);
 
   const rows = useMemo(() => {
     const teachers = isAdmin
       ? db.teachers.filter((t) => t.approvalStatus === 'approved')
-      : db.teachers.filter((t) => t.id === (user?.teacherId ?? 't-01'));
+      : db.teachers.filter((t) => t.id === selfTeacherId);
 
     if (!isAdmin) {
       // Personal historical view for teacher
       return db.teacherAttendance
-        .filter((r) => r.teacherId === (user?.teacherId ?? 't-01'))
+        .filter((r) => r.teacherId === selfTeacherId)
         .sort((a, b) => b.date.localeCompare(a.date))
         .map((rec) => {
           const teacher = teachers[0];
@@ -75,15 +83,15 @@ export function TeacherAttendancePage({ teacherSelfOnly = false }: { teacherSelf
           item.teacher.fullName.toLowerCase().includes(q) ||
           item.teacher.employeeCode.toLowerCase().includes(q) ||
           item.teacher.department.toLowerCase().includes(q);
-        const st = item.rec?.status ?? 'absent';
+        const st = item.rec?.status ?? defaultStatusForDate;
         const matchesStatus = statusFilter === 'all' || st === statusFilter;
         return matchesSearch && matchesStatus;
       });
-  }, [db.teachers, db.teacherAttendance, isAdmin, search, selectedDate, statusFilter, user?.teacherId]);
+  }, [db.teachers, db.teacherAttendance, defaultStatusForDate, isAdmin, search, selectedDate, selfTeacherId, statusFilter]);
 
   const openCorrection = (item: (typeof rows)[number]) => {
     if (!item.teacher) return;
-    const current = item.rec?.status ?? 'absent';
+    const current = item.rec?.status ?? defaultStatusForDate;
     setEditing({
       teacherId: item.teacher.id,
       teacherName: item.teacher.fullName,
@@ -100,9 +108,14 @@ export function TeacherAttendancePage({ teacherSelfOnly = false }: { teacherSelf
 
   const submitCorrection = () => {
     if (!editing || !user) return;
+    setFormError(null);
     const parsed = AttendanceCorrectionSchema.safeParse({ newStatus, checkIn, checkOut, reason });
     if (!parsed.success) {
       setFormError(parsed.error.issues[0]?.message ?? 'Please review the fields.');
+      return;
+    }
+    if (parsed.data.checkIn && parsed.data.checkOut && parsed.data.checkOut < parsed.data.checkIn) {
+      setFormError('Check-out time cannot be earlier than check-in time.');
       return;
     }
     correctTeacherAttendance(
@@ -126,14 +139,14 @@ export function TeacherAttendancePage({ teacherSelfOnly = false }: { teacherSelf
 
   const handleExport = () => {
     exportToCsv(
-      `teacher-attendance-${selectedDate}.csv`,
+      isAdmin ? `teacher-attendance-${selectedDate}.csv` : 'my-attendance-history.csv',
       ['Date', 'Code', 'Teacher', 'Department', 'Status', 'Check In', 'Check Out', 'Late (min)', 'Source', 'Remarks'],
       rows.map(({ teacher, rec, date }) => [
         date,
         teacher?.employeeCode ?? '',
         teacher?.fullName ?? '',
         teacher?.department ?? '',
-        rec?.status ?? 'absent',
+        rec?.status ?? defaultStatusForDate,
         rec?.checkIn ?? '',
         rec?.checkOut ?? '',
         rec?.lateMinutes ?? 0,
@@ -254,24 +267,22 @@ export function TeacherAttendancePage({ teacherSelfOnly = false }: { teacherSelf
         <DataTableWrap>
           <table className="ca-table" style={{ minWidth: 740 }}>
             <thead>
-              <tr style={{ background: 'var(--surface-sunken)', borderBottom: '1px solid var(--border-default)', textAlign: 'left' }}>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                  {isAdmin ? 'Teacher' : 'Date'}
-                </th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Department</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Status</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Check-in</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Check-out</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Late</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Source</th>
+              <tr>
+                <th>{isAdmin ? 'Teacher' : 'Date'}</th>
+                <th>Department</th>
+                <th>Status</th>
+                <th>Check-in</th>
+                <th>Check-out</th>
+                <th>Late</th>
+                <th>Source</th>
                 {isAdmin && (
-                  <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)', textAlign: 'right' }}>Action</th>
+                  <th style={{ textAlign: 'right' }}>Action</th>
                 )}
               </tr>
             </thead>
             <tbody>
               {rows.map((item) => {
-                const st: TeacherAttendanceStatus = item.rec?.status ?? 'absent';
+                const st: TeacherAttendanceStatus = item.rec?.status ?? defaultStatusForDate;
                 const meta = TEACHER_STATUS_META[st];
                 return (
                   <tr
@@ -385,7 +396,7 @@ export function TeacherAttendancePage({ teacherSelfOnly = false }: { teacherSelf
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: 'var(--space-3)' }}>
             <div>
               <label htmlFor="corr-in" className="ca-label">Check-in (HH:mm)</label>
               <input id="corr-in" type="time" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} className="ca-input ca-tabular" />

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { ShieldCheck, GraduationCap, Sun, Moon, Monitor, ArrowRight, AlertCircle, Lock } from 'lucide-react';
 import { useAuth } from '../../app/AuthContext';
@@ -19,6 +19,13 @@ export function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }
   const [password, setPassword] = useState('demo1234');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submitTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (submitTimerRef.current !== null) window.clearTimeout(submitTimerRef.current);
+    };
+  }, []);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -29,7 +36,9 @@ export function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }
       return;
     }
     setSubmitting(true);
-    window.setTimeout(() => {
+    if (submitTimerRef.current !== null) window.clearTimeout(submitTimerRef.current);
+    submitTimerRef.current = window.setTimeout(() => {
+      submitTimerRef.current = null;
       const res = loginWithEmail(parsed.data.email, parsed.data.password);
       setSubmitting(false);
       if (!res.ok) {
@@ -53,7 +62,7 @@ export function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }
         display: 'grid',
         gridTemplateColumns: 'minmax(0, 1fr)',
         background: 'var(--surface-canvas)',
-        overflow: 'hidden',
+        overflowX: 'clip',
       }}
     >
       <div className="ca-aurora-stage" aria-hidden="true" />
@@ -66,6 +75,8 @@ export function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 'var(--space-3)',
           padding: 'var(--space-5) var(--gutter)',
           maxWidth: 1280,
           width: '100%',
@@ -136,7 +147,7 @@ export function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(108px, 100%), 1fr))',
               gap: 'var(--space-3)',
               marginTop: 'var(--space-2)',
             }}
@@ -192,6 +203,7 @@ export function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }
                 className="ca-input"
                 placeholder="name@school.edu"
                 aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'login-error' : undefined}
               />
             </div>
 
@@ -205,11 +217,14 @@ export function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }
                 onChange={(e) => setPassword(e.target.value)}
                 className="ca-input"
                 placeholder="Enter your password"
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'login-error' : undefined}
               />
             </div>
 
             {error && (
               <div
+                id="login-error"
                 role="alert"
                 style={{
                   display: 'flex',
@@ -243,7 +258,7 @@ export function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }
               style={{ width: '100%', minHeight: 44 }}
             >
               <Lock size={15} aria-hidden="true" />
-              <span>Continue with Google (OAuth Ready)</span>
+              <span>Continue with Google (Demo Admin)</span>
             </button>
           </form>
 

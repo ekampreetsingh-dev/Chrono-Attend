@@ -10,7 +10,7 @@ export function TeacherOverview({ onNavigate }: { onNavigate: (r: RouteId) => vo
   const { db } = useData();
   const today = todayIso();
 
-  const teacherId = user?.teacherId ?? 't-01';
+  const teacherId = user?.teacherId ?? '';
   const myRec = db.teacherAttendance.find((r) => r.teacherId === teacherId && r.date === today);
   const myAssignments = db.classAssignments.filter((a) => a.teacherId === teacherId);
   const authorizedSections = myAssignments.filter((a) => a.isClassTeacher || a.canMarkAttendance);

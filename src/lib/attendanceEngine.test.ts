@@ -128,9 +128,67 @@ describe('ChronoAttend Domain Engine', () => {
     expect(rows[1].direction).toBe('out');
   });
 
+  it('flags inverted check-out earlier than check-in as incomplete_punch', () => {
+    const res = resolveTeacherDailyStatus({
+      date: '2026-12-30',
+      checkIn: '14:00',
+      checkOut: '08:00',
+      isOnApprovedLeave: false,
+      shiftStart: '08:00',
+      settings,
+    });
+    expect(res.status).toBe('incomplete_punch');
+  });
+
+  it('recognizes configured school holidays before absent checks', () => {
+    const res = resolveTeacherDailyStatus({
+      date: '2026-12-25',
+      checkIn: undefined,
+      checkOut: undefined,
+      isOnApprovedLeave: false,
+      shiftStart: '08:00',
+      settings,
+    });
+    expect(res.status).toBe('holiday');
+  });
+
+  it('supports cross-device duplicate suppression inside duplicate window', () => {
+    const t1 = '2026-12-30T02:22:00Z';
+    const existing = [
+      {
+        id: 'e-cross',
+        idempotencyKey: 'kc',
+        deviceId: 'dev-1',
+        deviceUserId: 'BIO-1001',
+        eventTimeUtc: t1,
+        localDate: '2026-12-30',
+        localTime: '07:52:00',
+        direction: 'in' as const,
+        verificationMethod: 'fingerprint' as const,
+        isDuplicate: false,
+        isUnmatched: false,
+        clockSkewSeconds: 0,
+        processingNote: 'ok',
+        receivedAt: t1,
+      },
+    ];
+    expect(evaluateDuplicatePunch(existing, 'dev-2', 'BIO-1001', '2026-12-30T02:23:00Z', 2, false)).toBe(false);
+    expect(evaluateDuplicatePunch(existing, 'dev-2', 'BIO-1001', '2026-12-30T02:23:00Z', 2, true)).toBe(true);
+  });
+
+  it('parses quoted CSV fields cleanly without splitting inside quotes', () => {
+    const csv = `device_user_id,event_time_utc,direction,method\n"BIO-1001","2026-12-30T02:20:00Z","in","fingerprint"`;
+    const rows = parseBiometricCsvLog(csv);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].deviceUserId).toBe('BIO-1001');
+    expect(rows[0].verificationMethod).toBe('fingerprint');
+  });
+
   it('neutralizes CSV formula injection payloads', () => {
     expect(sanitizeCell('=CMD|"/C calc"!A0')).toBe("'=CMD|\"/C calc\"!A0");
     expect(sanitizeCell('+SUM(A1:A2)')).toBe("'+SUM(A1:A2)");
+    expect(sanitizeCell('@HYPERLINK("http://x")')).toBe("'@HYPERLINK(\"http://x\")");
+    expect(sanitizeCell('-10+2')).toBe("'-10+2");
     expect(sanitizeCell('Normal Name')).toBe('Normal Name');
   });
 });

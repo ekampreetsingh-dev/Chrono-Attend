@@ -46,6 +46,20 @@ export function TeachersPage() {
       setError(parsed.error.issues[0]?.message ?? 'Check form fields.');
       return;
     }
+    const emailLower = parsed.data.email.trim().toLowerCase();
+    if (db.teachers.some((t) => t.email.trim().toLowerCase() === emailLower)) {
+      setError(`A teacher with email "${parsed.data.email}" already exists.`);
+      return;
+    }
+    const devIdUpper = parsed.data.deviceUserId?.trim().toUpperCase();
+    if (devIdUpper && db.teachers.some((t) => t.deviceUserId?.trim().toUpperCase() === devIdUpper)) {
+      setError(`Device ID "${parsed.data.deviceUserId}" is already assigned to another teacher.`);
+      return;
+    }
+    if (parsed.data.shiftEnd <= parsed.data.shiftStart) {
+      setError('Shift end time must be after shift start time.');
+      return;
+    }
     addTeacher({ ...parsed.data, deviceUserId: parsed.data.deviceUserId || undefined }, actor);
     setAddOpen(false);
     setForm({ fullName: '', email: '', phone: '', department: 'Science', designation: 'TGT Science', shiftStart: '08:00', shiftEnd: '14:30', deviceUserId: '' });
@@ -77,13 +91,13 @@ export function TeachersPage() {
         <DataTableWrap>
           <table className="ca-table" style={{ minWidth: 780 }}>
             <thead>
-              <tr style={{ background: 'var(--surface-sunken)', borderBottom: '1px solid var(--border-default)', textAlign: 'left' }}>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Teacher</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Department</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Shift</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Device ID</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Approval</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)', textAlign: 'right' }}>Action</th>
+              <tr>
+                <th>Teacher</th>
+                <th>Department</th>
+                <th>Shift</th>
+                <th>Device ID</th>
+                <th>Approval</th>
+                <th style={{ textAlign: 'right' }}>Action</th>
               </tr>
             </thead>
             <tbody>
@@ -129,10 +143,24 @@ export function TeachersPage() {
                             pushToast({ title: `${t.fullName} rejected`, tone: 'info' });
                           }}
                           className="ca-btn ca-btn-danger ca-btn-sm"
+                          aria-label={`Reject ${t.fullName}`}
                         >
                           <X size={14} aria-hidden="true" />
                         </button>
                       </div>
+                    ) : t.approvalStatus === 'rejected' ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTeacherApproval(t.id, 'approved', actor);
+                          pushToast({ title: `${t.fullName} re-approved`, tone: 'success' });
+                        }}
+                        className="ca-btn ca-btn-secondary ca-btn-sm"
+                        style={{ color: 'var(--status-success-text)' }}
+                      >
+                        <Check size={14} aria-hidden="true" />
+                        <span>Approve</span>
+                      </button>
                     ) : (
                       <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-muted)' }}>Active</span>
                     )}
@@ -161,7 +189,7 @@ export function TeachersPage() {
             <label htmlFor="nt-name" className="ca-label">Full name</label>
             <input id="nt-name" className="ca-input" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: 'var(--space-3)' }}>
             <div>
               <label htmlFor="nt-email" className="ca-label">School email</label>
               <input id="nt-email" type="email" className="ca-input" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
@@ -171,7 +199,7 @@ export function TeachersPage() {
               <input id="nt-phone" className="ca-input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
             </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: 'var(--space-3)' }}>
             <div>
               <label htmlFor="nt-dept" className="ca-label">Department</label>
               <input id="nt-dept" className="ca-input" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} />
@@ -181,7 +209,7 @@ export function TeachersPage() {
               <input id="nt-desig" className="ca-input" value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} />
             </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-3)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(130px, 100%), 1fr))', gap: 'var(--space-3)' }}>
             <div>
               <label htmlFor="nt-start" className="ca-label">Shift start</label>
               <input id="nt-start" type="time" className="ca-input ca-tabular" value={form.shiftStart} onChange={(e) => setForm({ ...form, shiftStart: e.target.value })} />

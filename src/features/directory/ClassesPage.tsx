@@ -6,7 +6,7 @@ import { Badge, PageHeader } from '../../components/ui/Primitives';
 export function ClassesPage({ myClassesOnly = false }: { myClassesOnly?: boolean }) {
   const { user } = useAuth();
   const { db } = useData();
-  const teacherId = user?.teacherId ?? 't-01';
+  const teacherId = user?.teacherId ?? '';
 
   const sections = myClassesOnly
     ? db.sections.filter((s) => db.classAssignments.some((a) => a.teacherId === teacherId && a.sectionId === s.id))

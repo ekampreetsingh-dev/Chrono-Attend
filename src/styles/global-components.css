@@ -451,11 +451,26 @@ select.ca-input {
 }
 .ca-badge-neutral .ca-badge-dot { background: var(--text-muted); }
 
-/* Frosted Sticky Table Styling (Chrono-Campus .tbl) */
+/* Frosted Sticky Table Styling (Chrono-Campus .tbl) with subtle edge scroll cues */
 .ca-table-wrap {
   width: 100%;
-  overflow-x: auto;
+  max-height: min(72dvh, 680px);
+  overflow: auto;
   -webkit-overflow-scrolling: touch;
+  background-image:
+    linear-gradient(to right, var(--surface-card), transparent),
+    linear-gradient(to left, var(--surface-card), transparent),
+    linear-gradient(to right, rgba(0, 0, 0, 0.14), transparent),
+    linear-gradient(to left, rgba(0, 0, 0, 0.14), transparent);
+  background-position: left center, right center, left center, right center;
+  background-repeat: no-repeat;
+  background-size: 26px 100%, 26px 100%, 10px 100%, 10px 100%;
+  background-attachment: local, local, scroll, scroll;
+}
+
+.ca-rail-nav-scroll {
+  mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%);
 }
 
 .ca-table {
@@ -845,11 +860,17 @@ select.ca-input {
   }
 }
 
-/* Extra bottom clearance on phone so content never hides behind floating bottombar */
-@media (max-width: 767px) {
-  main#main-content {
-    padding-bottom: calc(96px + env(safe-area-inset-bottom)) !important;
-  }
+/* Responsive Toast Root — clears floating bottombar on < 1024px */
+.ca-toast-root {
+  position: fixed;
+  bottom: var(--space-5);
+  right: var(--space-5);
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(360px, calc(100vw - 2rem));
+  pointer-events: none;
 }
 
 /* ---- Chrono-Campus Liquid-Glass Bottombar Lens & Floating More Menu ---- */
@@ -865,8 +886,6 @@ select.ca-input {
     rgba(255, 255, 255, 0.08) 52%,
     rgba(249, 115, 22, 0.20) 100%
   );
-  backdrop-filter: blur(10px) saturate(1.8);
-  -webkit-backdrop-filter: blur(10px) saturate(1.8);
   border: 1px solid rgba(255, 255, 255, 0.34);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 0.55),
@@ -1082,10 +1101,28 @@ select.ca-input {
   box-shadow: 0 0 8px var(--accent-glow);
 }
 
+/* Small Laptop (1024px–1180px): prevent PortalTopbar wrapping with expanded rail */
+@media (max-width: 1180px) {
+  .ca-search-pill {
+    flex: 1 1 180px;
+  }
+  .ca-search-kbd {
+    display: none;
+  }
+}
+
 /* Breakpoint rule matching Chrono-Campus (lg = 1024px) */
 @media (max-width: 1023px) {
   main#main-content {
     padding-bottom: calc(96px + env(safe-area-inset-bottom)) !important;
+  }
+  .ca-toast-root {
+    bottom: calc(86px + env(safe-area-inset-bottom));
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-width: 420px;
+    margin-inline: auto;
   }
   .ca-top-divider,
   .ca-session-pill {
@@ -1093,6 +1130,19 @@ select.ca-input {
   }
   .ca-search-pill {
     max-width: none;
+  }
+}
+
+/* Ultra-narrow phones (320px–360px): give 5 bottombar tabs breathing room */
+@media (max-width: 360px) {
+  .ca-bottombar {
+    left: 8px;
+    right: 8px;
+    padding: 4px 4px;
+  }
+  .ca-bottombar-item {
+    padding: 2px 3px;
+    font-size: 9.5px;
   }
 }
 

@@ -35,7 +35,6 @@ export function ReportsPage() {
           headers: ['Date', 'Code', 'Teacher', 'Department', 'Status', 'Check In', 'Check Out', 'Late (min)'],
           rows: [...db.teacherAttendance]
             .sort((a, b) => b.date.localeCompare(a.date))
-            .slice(0, 60)
             .map((r) => {
               const t = db.teachers.find((x) => x.id === r.teacherId);
               return [r.date, t?.employeeCode ?? '', t?.fullName ?? '', t?.department ?? '', r.status, r.checkIn ?? '—', r.checkOut ?? '—', r.lateMinutes];
@@ -65,7 +64,6 @@ export function ReportsPage() {
           headers: ['Date', 'Class', 'Section', 'Total', 'Present', 'Absent', 'Leave', 'Half-day', 'Rate %'],
           rows: [...db.studentSubmissions]
             .sort((a, b) => b.date.localeCompare(a.date))
-            .slice(0, 50)
             .map((s) => {
               const cls = db.classes.find((c) => c.id === s.classId);
               const sec = db.sections.find((x) => x.id === s.sectionId);
@@ -119,8 +117,12 @@ export function ReportsPage() {
   };
 
   const handlePdf = () => {
-    exportToPrintablePdf(dataset.title, `${db.settings.schoolName} · ${db.settings.academicYear}`, dataset.headers, dataset.rows);
-    pushToast({ title: 'Print / PDF view opened', tone: 'info' });
+    const opened = exportToPrintablePdf(dataset.title, `${db.settings.schoolName} · ${db.settings.academicYear}`, dataset.headers, dataset.rows);
+    if (opened) {
+      pushToast({ title: 'Print / PDF view opened', tone: 'info' });
+    } else {
+      pushToast({ title: 'Popup blocked', description: 'Allow popups for this site to open the printable PDF report.', tone: 'warning' });
+    }
   };
 
   return (
@@ -184,19 +186,21 @@ export function ReportsPage() {
       <div className="ca-card" style={{ overflow: 'hidden' }}>
         <div style={{ padding: 'var(--space-4) var(--space-5)', borderBottom: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <h2 style={{ fontSize: 'var(--fs-lg)', fontWeight: 600 }}>{dataset.title}</h2>
-          <span className="ca-tabular" style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-muted)' }}>{dataset.rows.length} rows</span>
+          <span className="ca-tabular" style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-muted)' }}>
+            {dataset.rows.length > 60 ? `Previewing 60 of ${dataset.rows.length} rows (exports include all)` : `${dataset.rows.length} rows`}
+          </span>
         </div>
         <DataTableWrap>
           <table className="ca-table" style={{ minWidth: 700 }}>
             <thead>
-              <tr style={{ background: 'var(--surface-sunken)', borderBottom: '1px solid var(--border-default)', textAlign: 'left' }}>
+              <tr>
                 {dataset.headers.map((h) => (
-                  <th key={h} style={{ padding: '11px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>{h}</th>
+                  <th key={h}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {dataset.rows.map((row, rIdx) => (
+              {dataset.rows.slice(0, 60).map((row, rIdx) => (
                 <tr key={rIdx} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                   {row.map((cell, cIdx) => (
                     <td key={cIdx} className="ca-tabular" style={{ padding: '11px 16px', color: cIdx === 0 || cIdx === 1 ? 'var(--text-primary)' : 'var(--text-secondary)', fontWeight: cIdx === 1 ? 500 : 400 }}>

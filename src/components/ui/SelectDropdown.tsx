@@ -79,14 +79,17 @@ export function SelectDropdown({
     );
   }, [options, query]);
 
-  const measure = () => {
-    const el = triggerRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const spaceBelow = vh - rect.bottom - 12;
-    const spaceAbove = rect.top - 12;
+  const measureRef = useRef<() => void>(() => {});
+  measureRef.current = () => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const vv = window.visualViewport;
+    const vh = vv?.height ?? window.innerHeight;
+    const vw = vv?.width ?? window.innerWidth;
+    const topEdge = vv?.offsetTop ?? 0;
+    const bottomEdge = topEdge + vh;
+    const spaceBelow = bottomEdge - rect.bottom - 10;
+    const spaceAbove = rect.top - topEdge - 10;
     const estimatedHeight = Math.min(300, filtered.length * 42 + (searchable ? 62 : 16));
     const flipUp = spaceBelow < Math.min(estimatedHeight, 220) && spaceAbove > spaceBelow;
     const width = Math.max(rect.width, 196);
@@ -98,7 +101,7 @@ export function SelectDropdown({
 
   useLayoutEffect(() => {
     if (!open) return;
-    measure();
+    measureRef.current();
     if (searchable) {
       requestAnimationFrame(() => searchRef.current?.focus());
     }
@@ -111,7 +114,7 @@ export function SelectDropdown({
       if (rafId) return;
       rafId = requestAnimationFrame(() => {
         rafId = 0;
-        measure();
+        measureRef.current();
       });
     };
     const onDown = (e: MouseEvent) => {
@@ -128,12 +131,16 @@ export function SelectDropdown({
     };
     window.addEventListener('resize', onScrollOrResize, { passive: true });
     window.addEventListener('scroll', onScrollOrResize, { passive: true, capture: true });
+    window.visualViewport?.addEventListener('resize', onScrollOrResize, { passive: true });
+    window.visualViewport?.addEventListener('scroll', onScrollOrResize, { passive: true });
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey, true);
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener('resize', onScrollOrResize);
       window.removeEventListener('scroll', onScrollOrResize, { capture: true });
+      window.visualViewport?.removeEventListener('resize', onScrollOrResize);
+      window.visualViewport?.removeEventListener('scroll', onScrollOrResize);
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey, true);
     };
@@ -146,7 +153,7 @@ export function SelectDropdown({
     }
     const idx = Math.max(0, filtered.findIndex((o) => o.value === value));
     setActiveIdx(idx);
-  }, [open, query]);
+  }, [open, query, filtered, value]);
 
   useEffect(() => {
     if (!open || !listRef.current) return;

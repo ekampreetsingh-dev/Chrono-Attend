@@ -37,6 +37,7 @@ export function evaluateDuplicatePunch(
   deviceUserId: string,
   eventTimeUtc: string,
   duplicateWindowMinutes: number,
+  crossDevice = false,
 ): boolean {
   const candidateMs = Date.parse(eventTimeUtc);
   if (Number.isNaN(candidateMs)) return false;
@@ -44,7 +45,7 @@ export function evaluateDuplicatePunch(
   const normalizedUser = deviceUserId.trim().toUpperCase();
 
   return existingEvents.some((ev) => {
-    if (ev.deviceId !== deviceId) return false;
+    if (!crossDevice && ev.deviceId !== deviceId) return false;
     if (ev.deviceUserId.trim().toUpperCase() !== normalizedUser) return false;
     const evMs = Date.parse(ev.eventTimeUtc);
     if (Number.isNaN(evMs)) return false;
@@ -89,7 +90,11 @@ export function resolveTeacherDailyStatus(params: {
   const startMin = parseTimeToMinutes(shiftStart || settings.workStartTime);
   const inMin = parseTimeToMinutes(checkIn!);
   const outMin = parseTimeToMinutes(checkOut!);
-  const workedMinutes = Math.max(0, outMin - inMin);
+  if (outMin < inMin) {
+    const lateMinutes = Math.max(0, inMin - startMin - settings.graceMinutes);
+    return { status: 'incomplete_punch', lateMinutes };
+  }
+  const workedMinutes = outMin - inMin;
   const lateMinutes = Math.max(0, inMin - startMin - settings.graceMinutes);
 
   if (workedMinutes > 0 && workedMinutes < settings.halfDayThresholdMinutes) {

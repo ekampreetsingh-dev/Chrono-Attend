@@ -113,7 +113,8 @@ create table public.students (
   guardian_name text,
   guardian_phone text,
   status text not null default 'active' check (status in ('active', 'transferred')),
-  unique (school_id, admission_no)
+  unique (school_id, admission_no),
+  unique (section_id, roll_no)
 );
 
 create table public.biometric_devices (
@@ -289,18 +290,28 @@ create trigger trg_immutable_audit
   before update or delete on public.audit_logs
   for each row execute function public.prevent_mutation();
 
--- 5. Helper Security Definer Functions for RLS
+-- 5. Helper Security Definer Functions for RLS (fixed search_path)
 create or replace function public.current_school_id()
-returns uuid language sql stable security definer as $$
+returns uuid language sql stable security definer set search_path = public as $$
   select school_id from public.profiles where id = auth.uid() and approval_status = 'approved';
 $$;
 
 create or replace function public.is_approved_admin()
-returns boolean language sql stable security definer as $$
+returns boolean language sql stable security definer set search_path = public as $$
   select exists (
     select 1 from public.profiles
     where id = auth.uid() and role = 'admin' and approval_status = 'approved'
   );
+$$;
+
+create or replace function public.current_user_role()
+returns public.user_role language sql stable security definer set search_path = public as $$
+  select role from public.profiles where id = auth.uid();
+$$;
+
+create or replace function public.current_user_approval_status()
+returns public.approval_status language sql stable security definer set search_path = public as $$
+  select approval_status from public.profiles where id = auth.uid();
 $$;
 
 -- 6. Row Level Security
@@ -322,7 +333,14 @@ alter table public.correction_requests enable row level security;
 alter table public.notifications enable row level security;
 alter table public.audit_logs enable row level security;
 
--- Profiles: users can read own profile; NEVER self-escalate role or approval_status
+-- Schools: approved users read their school; admins update settings/branding
+create policy schools_select_own on public.schools
+  for select using (id = public.current_school_id());
+create policy schools_admin_update on public.schools
+  for update using (public.is_approved_admin() and id = public.current_school_id())
+  with check (public.is_approved_admin() and id = public.current_school_id());
+
+-- Profiles: users can read own profile; NEVER self-escalate role or approval_status (no recursion)
 create policy profiles_read_own_or_admin on public.profiles
   for select using (id = auth.uid() or (public.is_approved_admin() and school_id = public.current_school_id()));
 
@@ -330,9 +348,28 @@ create policy profiles_update_safe_self on public.profiles
   for update using (id = auth.uid())
   with check (
     id = auth.uid()
-    and role = (select role from public.profiles where id = auth.uid())
-    and approval_status = (select approval_status from public.profiles where id = auth.uid())
+    and role = public.current_user_role()
+    and approval_status = public.current_user_approval_status()
   );
+
+-- Academic structure (classes, sections, assignments)
+create policy classes_select_school on public.classes
+  for select using (school_id = public.current_school_id());
+create policy classes_admin_write on public.classes
+  for all using (public.is_approved_admin() and school_id = public.current_school_id())
+  with check (public.is_approved_admin() and school_id = public.current_school_id());
+
+create policy sections_select_school on public.sections
+  for select using (school_id = public.current_school_id());
+create policy sections_admin_write on public.sections
+  for all using (public.is_approved_admin() and school_id = public.current_school_id())
+  with check (public.is_approved_admin() and school_id = public.current_school_id());
+
+create policy class_assignments_select_school on public.class_assignments
+  for select using (school_id = public.current_school_id());
+create policy class_assignments_admin_write on public.class_assignments
+  for all using (public.is_approved_admin() and school_id = public.current_school_id())
+  with check (public.is_approved_admin() and school_id = public.current_school_id());
 
 -- Teachers & Students
 create policy teachers_select_school on public.teachers
@@ -364,7 +401,21 @@ create policy teacher_att_read on public.teacher_attendance_records
 create policy teacher_att_admin_write on public.teacher_attendance_records
   for all using (public.is_approved_admin() and school_id = public.current_school_id());
 
--- Student attendance: teachers can insert/update ONLY assigned sections
+-- Student attendance submissions: scoped read/insert/update for authorized teachers & admins
+create policy student_sub_select_school on public.student_attendance_submissions
+  for select using (
+    school_id = public.current_school_id()
+    and (
+      public.is_approved_admin()
+      or exists (
+        select 1 from public.class_assignments ca
+        join public.teachers t on t.id = ca.teacher_id
+        where t.profile_id = auth.uid()
+          and ca.section_id = student_attendance_submissions.section_id
+      )
+    )
+  );
+
 create policy student_sub_write_authorized on public.student_attendance_submissions
   for insert with check (
     school_id = public.current_school_id()
@@ -377,6 +428,105 @@ create policy student_sub_write_authorized on public.student_attendance_submissi
           and ca.section_id = student_attendance_submissions.section_id
           and (ca.is_class_teacher or ca.can_mark_attendance)
       )
+    )
+  );
+
+create policy student_sub_update_authorized on public.student_attendance_submissions
+  for update using (
+    school_id = public.current_school_id()
+    and (
+      public.is_approved_admin()
+      or (
+        locked = false
+        and exists (
+          select 1 from public.class_assignments ca
+          join public.teachers t on t.id = ca.teacher_id
+          where t.profile_id = auth.uid()
+            and ca.section_id = student_attendance_submissions.section_id
+            and (ca.is_class_teacher or ca.can_mark_attendance)
+        )
+      )
+    )
+  )
+  with check (
+    school_id = public.current_school_id()
+    and (
+      public.is_approved_admin()
+      or exists (
+        select 1 from public.class_assignments ca
+        join public.teachers t on t.id = ca.teacher_id
+        where t.profile_id = auth.uid()
+          and ca.section_id = student_attendance_submissions.section_id
+          and (ca.is_class_teacher or ca.can_mark_attendance)
+      )
+    )
+  );
+
+-- Student attendance entries: inherit access from parent submission
+create policy student_entries_select on public.student_attendance_entries
+  for select using (
+    exists (
+      select 1 from public.student_attendance_submissions sub
+      where sub.id = student_attendance_entries.submission_id
+        and sub.school_id = public.current_school_id()
+    )
+  );
+
+create policy student_entries_write_authorized on public.student_attendance_entries
+  for all using (
+    exists (
+      select 1 from public.student_attendance_submissions sub
+      where sub.id = student_attendance_entries.submission_id
+        and sub.school_id = public.current_school_id()
+        and (
+          public.is_approved_admin()
+          or (
+            sub.locked = false
+            and exists (
+              select 1 from public.class_assignments ca
+              join public.teachers t on t.id = ca.teacher_id
+              where t.profile_id = auth.uid()
+                and ca.section_id = sub.section_id
+                and (ca.is_class_teacher or ca.can_mark_attendance)
+            )
+          )
+        )
+    )
+  );
+
+-- Correction requests: teachers view/create own; admins review all
+create policy corrections_select on public.correction_requests
+  for select using (
+    school_id = public.current_school_id()
+    and (public.is_approved_admin() or requested_by = auth.uid())
+  );
+create policy corrections_insert_self on public.correction_requests
+  for insert with check (
+    school_id = public.current_school_id()
+    and requested_by = auth.uid()
+  );
+create policy corrections_admin_update on public.correction_requests
+  for update using (public.is_approved_admin() and school_id = public.current_school_id());
+
+-- Notifications: recipient or role scoped; users can mark read
+create policy notifications_select_scoped on public.notifications
+  for select using (
+    school_id = public.current_school_id()
+    and (
+      recipient_user_id = auth.uid()
+      or recipient_role = 'all'
+      or (recipient_role = 'admin' and public.is_approved_admin())
+      or (recipient_role = 'teacher' and public.current_user_role() = 'teacher')
+    )
+  );
+create policy notifications_update_read on public.notifications
+  for update using (
+    school_id = public.current_school_id()
+    and (
+      recipient_user_id = auth.uid()
+      or (recipient_role = 'admin' and public.is_approved_admin())
+      or (recipient_role = 'teacher' and public.current_user_role() = 'teacher')
+      or recipient_role = 'all'
     )
   );
 

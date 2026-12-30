@@ -15,7 +15,7 @@ export function StudentAttendancePage() {
   const { pushToast } = useToast();
 
   const isAdmin = user?.role === 'admin';
-  const teacherId = user?.teacherId ?? 't-01';
+  const teacherId = user?.teacherId ?? '';
 
   const availableSections = useMemo(() => {
     if (isAdmin) return db.sections;
@@ -31,6 +31,9 @@ export function StudentAttendancePage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [overwriteReason, setOverwriteReason] = useState('');
   const [notes, setNotes] = useState('');
+  const [isDirty, setIsDirty] = useState(false);
+
+  const today = todayIso();
 
   const section = db.sections.find((s) => s.id === sectionId) ?? availableSections[0];
   const cls = db.classes.find((c) => c.id === section?.classId);
@@ -40,7 +43,18 @@ export function StudentAttendancePage() {
   );
   const existingSubmission = db.studentSubmissions.find((s) => s.sectionId === section?.id && s.date === date);
 
-  const canMark = isAdmin || (section ? canTeacherMarkSection(teacherId, section.classId, section.id, db.classAssignments) : false);
+  const isLockedForUser = Boolean(existingSubmission?.locked) && !isAdmin;
+  const canMark =
+    !isLockedForUser &&
+    (isAdmin || (section ? canTeacherMarkSection(teacherId, section.classId, section.id, db.classAssignments) : false));
+
+  // Keep selected section valid if role/assignments change
+  useEffect(() => {
+    if (availableSections.length === 0) return;
+    if (!availableSections.some((s) => s.id === sectionId)) {
+      setSectionId(availableSections[0].id);
+    }
+  }, [availableSections, sectionId]);
 
   useEffect(() => {
     const next: Record<string, StudentAttendanceStatus> = {};
@@ -53,7 +67,30 @@ export function StudentAttendancePage() {
     setSelectedIds(new Set());
     setNotes(existingSubmission?.notes ?? '');
     setOverwriteReason('');
-  }, [date, section?.id, roster.length, db.studentEntries, existingSubmission?.notes]);
+    setIsDirty(false);
+    // Only reset drafts when switching class/section or date — never wipe in-progress edits on unrelated state changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date, section?.id]);
+
+  const handleChangeSection = (nextSectionId: string) => {
+    if (nextSectionId === sectionId) return;
+    if (isDirty && !window.confirm('You have unsaved attendance changes. Discard them and switch section?')) {
+      return;
+    }
+    setSectionId(nextSectionId);
+  };
+
+  const handleChangeDate = (nextDate: string) => {
+    if (nextDate === date) return;
+    if (nextDate > today) {
+      pushToast({ title: 'Future date blocked', description: 'Student attendance can only be recorded for today or past dates.', tone: 'warning' });
+      return;
+    }
+    if (isDirty && !window.confirm('You have unsaved attendance changes. Discard them and switch date?')) {
+      return;
+    }
+    setDate(nextDate);
+  };
 
   const filteredRoster = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -81,6 +118,7 @@ export function StudentAttendancePage() {
     const next: Record<string, StudentAttendanceStatus> = {};
     roster.forEach((st) => { next[st.id] = status; });
     setDraftStatuses(next);
+    setIsDirty(true);
     pushToast({ title: `All marked ${STUDENT_STATUS_META[status].label}`, tone: 'info' });
   };
 
@@ -91,6 +129,7 @@ export function StudentAttendancePage() {
       selectedIds.forEach((id) => { next[id] = status; });
       return next;
     });
+    setIsDirty(true);
     pushToast({ title: `Updated ${selectedIds.size} selected student${selectedIds.size > 1 ? 's' : ''}`, tone: 'info' });
     setSelectedIds(new Set());
   };
@@ -105,7 +144,11 @@ export function StudentAttendancePage() {
   };
 
   const confirmSubmit = () => {
-    if (!section || !user) return;
+    if (!section || !user || !canMark) return;
+    if (existingSubmission && !overwriteReason.trim()) {
+      pushToast({ title: 'Overwrite reason required', description: 'Explain briefly why this submitted register is being updated.', tone: 'warning' });
+      return;
+    }
     const entries = roster.map((st) => ({
       studentId: st.id,
       status: draftStatuses[st.id] ?? 'present',
@@ -117,11 +160,16 @@ export function StudentAttendancePage() {
         date,
         entries,
         notes: notes.trim() || undefined,
-        overwriteReason: existingSubmission ? overwriteReason.trim() || 'Updated submitted attendance' : undefined,
+        overwriteReason: existingSubmission ? overwriteReason.trim() : undefined,
       },
       { name: user.fullName, role: user.role, teacherId: user.teacherId },
     );
     setConfirmOpen(false);
+    if (!res.ok) {
+      pushToast({ title: res.message, tone: 'error' });
+      return;
+    }
+    setIsDirty(false);
     pushToast({ title: res.message, tone: 'success' });
   };
 
@@ -136,7 +184,10 @@ export function StudentAttendancePage() {
         subtitle="Select a class, section, and date to mark roll call with bulk controls, confirmation, and revision tracking."
         badge={
           existingSubmission ? (
-            <Badge label={`Submitted v${existingSubmission.version}`} tone="success" />
+            <Badge
+              label={`Submitted v${existingSubmission.version}${existingSubmission.locked ? ' · Locked' : ''}`}
+              tone={existingSubmission.locked ? 'neutral' : 'success'}
+            />
           ) : canMark ? (
             <Badge label="Not submitted" tone="warning" />
           ) : (
@@ -172,8 +223,8 @@ export function StudentAttendancePage() {
           <label htmlFor="sa-section" className="ca-label">Class & Section</label>
           <SelectDropdown
             id="sa-section"
-            value={sectionId}
-            onChange={setSectionId}
+            value={section?.id ?? sectionId}
+            onChange={handleChangeSection}
             searchable
             searchPlaceholder="Find class or room…"
             options={availableSections.map((sec) => {
@@ -189,7 +240,7 @@ export function StudentAttendancePage() {
 
         <div>
           <label htmlFor="sa-date" className="ca-label">Date</label>
-          <input id="sa-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="ca-input ca-tabular" />
+          <input id="sa-date" type="date" max={today} value={date} onChange={(e) => handleChangeDate(e.target.value)} className="ca-input ca-tabular" />
         </div>
 
         <div>
@@ -226,7 +277,11 @@ export function StudentAttendancePage() {
           }}
         >
           <Lock size={18} aria-hidden="true" />
-          <span>You have view-only access for this section. Only the assigned class teacher or authorized subject teacher can submit attendance.</span>
+          <span>
+            {isLockedForUser
+              ? 'This past attendance submission is locked and can only be modified by an administrator.'
+              : 'You have view-only access for this section. Only the assigned class teacher or authorized subject teacher can submit attendance.'}
+          </span>
         </div>
       )}
 
@@ -248,6 +303,7 @@ export function StudentAttendancePage() {
           <Badge label={`Absent: ${counts.absent}`} tone="error" />
           <Badge label={`Leave: ${counts.on_leave}`} tone="info" />
           {db.settings.allowHalfDayStudentAttendance && <Badge label={`Half-day: ${counts.half_day}`} tone="warning" />}
+          {isDirty && <Badge label="Unsaved changes" tone="accent" />}
           {submittedTeacher && (
             <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-muted)', alignSelf: 'center', marginLeft: 4 }}>
               Last saved by {submittedTeacher}
@@ -283,24 +339,26 @@ export function StudentAttendancePage() {
         <DataTableWrap>
           <table className="ca-table" style={{ minWidth: 660 }}>
             <thead>
-              <tr style={{ background: 'var(--surface-sunken)', borderBottom: '1px solid var(--border-default)', textAlign: 'left' }}>
+              <tr>
                 {canMark && (
-                  <th style={{ padding: '12px 14px', width: 42 }}>
-                    <input
-                      type="checkbox"
-                      aria-label="Select all students"
-                      checked={filteredRoster.length > 0 && selectedIds.size === filteredRoster.length}
-                      onChange={(e) => {
-                        if (e.target.checked) setSelectedIds(new Set(filteredRoster.map((r) => r.id)));
-                        else setSelectedIds(new Set());
-                      }}
-                      style={{ width: 16, height: 16, accentColor: 'var(--action-primary)' }}
-                    />
+                  <th style={{ width: 48, padding: '4px 6px', textAlign: 'center' }}>
+                    <label style={{ display: 'inline-grid', placeItems: 'center', width: 38, height: 38, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        aria-label="Select all students"
+                        checked={filteredRoster.length > 0 && selectedIds.size === filteredRoster.length}
+                        onChange={(e) => {
+                          if (e.target.checked) setSelectedIds(new Set(filteredRoster.map((r) => r.id)));
+                          else setSelectedIds(new Set());
+                        }}
+                        style={{ width: 17, height: 17, accentColor: 'var(--action-primary)', cursor: 'pointer' }}
+                      />
+                    </label>
                   </th>
                 )}
-                <th style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--text-secondary)', width: 70 }}>Roll</th>
-                <th style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--text-secondary)' }}>Student</th>
-                <th style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--text-secondary)' }}>Attendance Status</th>
+                <th style={{ width: 70 }}>Roll</th>
+                <th>Student</th>
+                <th>Attendance Status</th>
               </tr>
             </thead>
             <tbody>
@@ -309,14 +367,16 @@ export function StudentAttendancePage() {
                 return (
                   <tr key={st.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                     {canMark && (
-                      <td style={{ padding: '12px 14px' }}>
-                        <input
-                          type="checkbox"
-                          aria-label={`Select ${st.fullName}`}
-                          checked={selectedIds.has(st.id)}
-                          onChange={() => toggleSelect(st.id)}
-                          style={{ width: 16, height: 16, accentColor: 'var(--action-primary)' }}
-                        />
+                      <td style={{ padding: '4px 6px', textAlign: 'center' }}>
+                        <label style={{ display: 'inline-grid', placeItems: 'center', width: 40, height: 40, cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${st.fullName}`}
+                            checked={selectedIds.has(st.id)}
+                            onChange={() => toggleSelect(st.id)}
+                            style={{ width: 17, height: 17, accentColor: 'var(--action-primary)', cursor: 'pointer' }}
+                          />
+                        </label>
                       </td>
                     )}
                     <td className="ca-tabular" style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--text-secondary)' }}>
@@ -339,7 +399,10 @@ export function StudentAttendancePage() {
                               type="button"
                               disabled={!canMark}
                               aria-pressed={active}
-                              onClick={() => setDraftStatuses((prev) => ({ ...prev, [st.id]: s }))}
+                              onClick={() => {
+                                setDraftStatuses((prev) => ({ ...prev, [st.id]: s }));
+                                setIsDirty(true);
+                              }}
                               className="ca-btn ca-btn-sm"
                               style={{
                                 minHeight: 36,

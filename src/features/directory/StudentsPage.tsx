@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { useAuth } from '../../app/AuthContext';
 import { useData } from '../../app/DataContext';
@@ -13,7 +13,12 @@ export function StudentsPage() {
 
   const [sectionFilter, setSectionFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const [visibleCount, setVisibleCount] = useState(60);
   const [addOpen, setAddOpen] = useState(false);
+
+  useEffect(() => {
+    setVisibleCount(60);
+  }, [sectionFilter, search]);
   const [fullName, setFullName] = useState('');
   const [sectionId, setSectionId] = useState(db.sections[0]?.id ?? '');
   const [guardianName, setGuardianName] = useState('');
@@ -34,9 +39,13 @@ export function StudentsPage() {
     const sec = db.sections.find((s) => s.id === sectionId);
     if (!sec) return;
     const maxRoll = Math.max(0, ...db.students.filter((s) => s.sectionId === sectionId).map((s) => s.rollNo));
+    const maxAdm = Math.max(
+      2500,
+      ...db.students.map((s) => Number.parseInt(s.admissionNo.replace(/\D+/g, ''), 10) || 0),
+    );
     addStudent(
       {
-        admissionNo: `ADM-${2500 + db.students.length}`,
+        admissionNo: `ADM-${maxAdm + 1}`,
         rollNo: maxRoll + 1,
         fullName: fullName.trim(),
         classId: sec.classId,
@@ -97,16 +106,16 @@ export function StudentsPage() {
         <DataTableWrap>
           <table className="ca-table" style={{ minWidth: 680 }}>
             <thead>
-              <tr style={{ background: 'var(--surface-sunken)', borderBottom: '1px solid var(--border-default)', textAlign: 'left' }}>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Admission</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Student</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Class & Section</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Guardian Contact</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Status</th>
+              <tr>
+                <th>Admission</th>
+                <th>Student</th>
+                <th>Class & Section</th>
+                <th>Guardian Contact</th>
+                <th>Status</th>
               </tr>
             </thead>
             <tbody>
-              {rows.slice(0, 60).map((st) => {
+              {rows.slice(0, visibleCount).map((st) => {
                 const c = db.classes.find((x) => x.id === st.classId);
                 const s = db.sections.find((x) => x.id === st.sectionId);
                 return (
@@ -124,9 +133,16 @@ export function StudentsPage() {
             </tbody>
           </table>
         </DataTableWrap>
-        {rows.length > 60 && (
-          <div style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--fs-xs)', color: 'var(--text-muted)', borderTop: '1px solid var(--border-subtle)' }}>
-            Showing first 60 of {rows.length} students. Use section filter or search to narrow results.
+        {rows.length > visibleCount && (
+          <div style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--fs-xs)', color: 'var(--text-muted)', borderTop: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <span>Showing {visibleCount} of {rows.length} students.</span>
+            <button
+              type="button"
+              onClick={() => setVisibleCount((n) => n + 60)}
+              className="ca-btn ca-btn-secondary ca-btn-sm"
+            >
+              Load more ({Math.min(60, rows.length - visibleCount)})
+            </button>
           </div>
         )}
       </div>
@@ -159,7 +175,7 @@ export function StudentsPage() {
               })}
             />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: 'var(--space-3)' }}>
             <div>
               <label htmlFor="ns-gname" className="ca-label">Guardian name</label>
               <input id="ns-gname" className="ca-input" value={guardianName} onChange={(e) => setGuardianName(e.target.value)} />

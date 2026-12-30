@@ -1,20 +1,23 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Cpu, Plus, RefreshCw, Upload, Zap, AlertTriangle, Shield } from 'lucide-react';
 import { useAuth } from '../../app/AuthContext';
 import { useData } from '../../app/DataContext';
 import { useToast } from '../../app/ToastContext';
 import { classifyEvent } from '../../data/biometricAdapters';
 import { DeviceRegistrationSchema } from '../../lib/validation';
-import { DEVICE_STATUS_META, formatTimeAgo } from '../../lib/format';
+import { DEVICE_STATUS_META, formatTimeAgo, todayIso } from '../../lib/format';
 import type { BiometricDevice, PunchDirection } from '../../types/domain';
 import { Badge, DataTableWrap, Modal, PageHeader } from '../../components/ui/Primitives';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 
-const SAMPLE_CSV = `device_user_id,event_time_utc,direction,method
-BIO-1001,${new Date().toISOString().slice(0, 10)}T02:25:00Z,in,fingerprint
-BIO-1001,${new Date().toISOString().slice(0, 10)}T02:25:45Z,in,fingerprint
-BIO-1003,${new Date().toISOString().slice(0, 10)}T02:32:00Z,in,rfid
-BIO-7788,${new Date().toISOString().slice(0, 10)}T02:40:00Z,in,face`;
+function buildSampleCsv(): string {
+  const day = todayIso();
+  return `device_user_id,event_time_utc,direction,method
+BIO-1001,${day}T02:25:00Z,in,fingerprint
+BIO-1001,${day}T02:25:45Z,in,fingerprint
+BIO-1003,${day}T02:32:00Z,in,rfid
+BIO-7788,${day}T02:40:00Z,in,face`;
+}
 
 export function BiometricDevicesPage() {
   const { user } = useAuth();
@@ -41,11 +44,27 @@ export function BiometricDevicesPage() {
   const [simSkew, setSimSkew] = useState(0);
 
   // CSV Import state
-  const [csvText, setCsvText] = useState(SAMPLE_CSV);
+  const [csvText, setCsvText] = useState(buildSampleCsv);
   const [csvDeviceId, setCsvDeviceId] = useState(db.devices[0]?.id ?? '');
 
   // Mapping unmatched IDs
   const [mapTeacherId, setMapTeacherId] = useState(db.teachers.find((t) => !t.deviceUserId)?.id ?? db.teachers[0]?.id ?? '');
+  const syncTimersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    const timers = syncTimersRef.current;
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+      timers.length = 0;
+    };
+  }, []);
+
+  // Keep selected device IDs valid after registration or demo reset
+  useEffect(() => {
+    const fallback = db.devices[0]?.id ?? '';
+    if (!db.devices.some((d) => d.id === simDeviceId)) setSimDeviceId(fallback);
+    if (!db.devices.some((d) => d.id === csvDeviceId)) setCsvDeviceId(fallback);
+  }, [db.devices, simDeviceId, csvDeviceId]);
 
   const actor = { name: user?.fullName ?? 'Admin', role: user?.role ?? 'admin' };
 
@@ -63,6 +82,11 @@ export function BiometricDevicesPage() {
     });
     if (!parsed.success) {
       setRegError(parsed.error.issues[0]?.message ?? 'Invalid device details.');
+      return;
+    }
+    const normalizedSerial = parsed.data.serialNumber.trim().toLowerCase();
+    if (db.devices.some((d) => d.serialNumber.trim().toLowerCase() === normalizedSerial)) {
+      setRegError(`A device with serial number "${parsed.data.serialNumber}" is already registered.`);
       return;
     }
     registerDevice(
@@ -86,14 +110,19 @@ export function BiometricDevicesPage() {
   };
 
   const handleSimulatePunch = () => {
+    const targetDeviceId = simDeviceId || db.devices[0]?.id;
+    if (!targetDeviceId) {
+      pushToast({ title: 'No biometric devices registered', description: 'Register a device before simulating punches.', tone: 'error' });
+      return;
+    }
     const ev = ingestPunch(
       {
-        deviceId: simDeviceId || db.devices[0].id,
+        deviceId: targetDeviceId,
         deviceUserId: simUserId,
         eventTimeUtc: new Date().toISOString(),
         direction: simDirection,
         verificationMethod: 'simulated',
-        clockSkewSeconds: simSkew,
+        clockSkewSeconds: Number.isFinite(simSkew) ? simSkew : 0,
       },
       actor,
     );
@@ -110,7 +139,12 @@ export function BiometricDevicesPage() {
   };
 
   const handleCsvImport = () => {
-    const result = importBiometricCsv(csvDeviceId || db.devices[0].id, csvText, actor);
+    const targetDeviceId = csvDeviceId || db.devices[0]?.id;
+    if (!targetDeviceId) {
+      pushToast({ title: 'No biometric devices registered', description: 'Register a device before importing CSV logs.', tone: 'error' });
+      return;
+    }
+    const result = importBiometricCsv(targetDeviceId, csvText, actor);
     pushToast({
       title: 'CSV attendance log imported',
       description: `Matched: ${result.imported} · Duplicates ignored: ${result.duplicates} · Unmatched: ${result.unmatched}`,
@@ -127,7 +161,7 @@ export function BiometricDevicesPage() {
         badge={<Badge label="Demo Simulation Mode" tone="accent" />}
         actions={
           <>
-            <button type="button" onClick={() => setCsvOpen(true)} className="ca-btn ca-btn-secondary">
+            <button type="button" onClick={() => { setCsvText(buildSampleCsv()); setCsvOpen(true); }} className="ca-btn ca-btn-secondary">
               <Upload size={16} aria-hidden="true" />
               <span>Import CSV Log</span>
             </button>
@@ -199,7 +233,7 @@ export function BiometricDevicesPage() {
                 <Badge label={meta.label} tone={meta.tone} />
               </div>
 
-              <div className="ca-well" style={{ padding: 'var(--space-3)', fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <div className="ca-well" style={{ padding: 'var(--space-3)', fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(115px, 100%), 1fr))', gap: 8 }}>
                 <div><span style={{ color: 'var(--text-muted)' }}>Location</span><br /><strong>{dev.location}</strong></div>
                 <div><span style={{ color: 'var(--text-muted)' }}>Protocol</span><br /><strong style={{ textTransform: 'capitalize' }}>{dev.protocol.replace('_', ' ')}</strong></div>
                 <div className="ca-tabular"><span style={{ color: 'var(--text-muted)' }}>Events</span><br /><strong>{dev.totalEventsReceived.toLocaleString('en-IN')}</strong></div>
@@ -219,17 +253,19 @@ export function BiometricDevicesPage() {
                 </span>
                 <button
                   type="button"
+                  disabled={dev.connectivity === 'synchronising'}
                   onClick={() => {
                     updateDeviceStatus(dev.id, 'synchronising', undefined, actor);
-                    window.setTimeout(() => {
+                    const timerId = window.setTimeout(() => {
                       updateDeviceStatus(dev.id, dev.protocol === 'demo_simulation' ? 'demo_simulation' : 'connected', undefined, actor);
                       pushToast({ title: `${dev.name} synced`, tone: 'success' });
                     }, 550);
+                    syncTimersRef.current.push(timerId);
                   }}
                   className="ca-btn ca-btn-secondary ca-btn-sm"
                 >
                   <RefreshCw size={14} aria-hidden="true" />
-                  <span>Sync now</span>
+                  <span>{dev.connectivity === 'synchronising' ? 'Syncing…' : 'Sync now'}</span>
                 </button>
               </div>
             </div>
@@ -262,13 +298,13 @@ export function BiometricDevicesPage() {
         <DataTableWrap>
           <table className="ca-table" style={{ minWidth: 780 }}>
             <thead>
-              <tr style={{ background: 'var(--surface-sunken)', borderBottom: '1px solid var(--border-default)', textAlign: 'left' }}>
-                <th style={{ padding: '11px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Local Time</th>
-                <th style={{ padding: '11px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Device ID</th>
-                <th style={{ padding: '11px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Method</th>
-                <th style={{ padding: '11px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Classification</th>
-                <th style={{ padding: '11px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Processing Note</th>
-                <th style={{ padding: '11px 16px', fontWeight: 600, color: 'var(--text-secondary)', textAlign: 'right' }}>Action</th>
+              <tr>
+                <th>Local Time</th>
+                <th>Device ID</th>
+                <th>Method</th>
+                <th>Classification</th>
+                <th>Processing Note</th>
+                <th style={{ textAlign: 'right' }}>Action</th>
               </tr>
             </thead>
             <tbody>
@@ -296,6 +332,18 @@ export function BiometricDevicesPage() {
                         <button
                           type="button"
                           onClick={() => {
+                            const normalized = ev.deviceUserId.trim().toUpperCase();
+                            const existingOwner = db.teachers.find(
+                              (t) => t.id !== mapTeacherId && t.deviceUserId?.trim().toUpperCase() === normalized,
+                            );
+                            if (existingOwner) {
+                              pushToast({
+                                title: 'Device ID already assigned',
+                                description: `${ev.deviceUserId} is already mapped to ${existingOwner.fullName}.`,
+                                tone: 'error',
+                              });
+                              return;
+                            }
                             mapDeviceUserToTeacher(mapTeacherId, ev.deviceUserId, actor);
                             pushToast({ title: `Mapped ${ev.deviceUserId}`, description: 'Future punches will match automatically.', tone: 'success' });
                           }}
@@ -342,7 +390,7 @@ export function BiometricDevicesPage() {
             <label htmlFor="sim-user" className="ca-label">Device user ID (try BIO-1001 or unknown BIO-9999)</label>
             <input id="sim-user" type="text" value={simUserId} onChange={(e) => setSimUserId(e.target.value)} className="ca-input ca-tabular" />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: 'var(--space-3)' }}>
             <div>
               <label htmlFor="sim-dir" className="ca-label">Direction hint</label>
               <SelectDropdown
@@ -382,7 +430,7 @@ export function BiometricDevicesPage() {
             <label htmlFor="dev-name" className="ca-label">Device name</label>
             <input id="dev-name" type="text" value={name} onChange={(e) => setName(e.target.value)} className="ca-input" placeholder="e.g. Library Staff Terminal" />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: 'var(--space-3)' }}>
             <div>
               <label htmlFor="dev-sn" className="ca-label">Serial number</label>
               <input id="dev-sn" type="text" value={serialNumber} onChange={(e) => setSerialNumber(e.target.value)} className="ca-input ca-tabular" placeholder="ZK-FP900-3100" />
@@ -392,7 +440,7 @@ export function BiometricDevicesPage() {
               <input id="dev-loc" type="text" value={location} onChange={(e) => setLocation(e.target.value)} className="ca-input" placeholder="Block C Lobby" />
             </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: 'var(--space-3)' }}>
             <div>
               <label htmlFor="dev-type" className="ca-label">Hardware type</label>
               <SelectDropdown

@@ -54,18 +54,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-label="Notifications"
-        className="ca-no-print"
-        style={{
-          position: 'fixed',
-          bottom: 'var(--space-5)',
-          right: 'var(--space-5)',
-          zIndex: 'var(--z-toast)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 'var(--space-2)',
-          width: 'min(360px, calc(100vw - 2rem))',
-          pointerEvents: 'none',
-        }}
+        className="ca-toast-root ca-no-print"
       >
         <AnimatePresence mode="popLayout">
           {toasts.map((t) => {

@@ -148,39 +148,51 @@ export function PageTransition({ children }: { children: ReactNode }) {
 }
 
 /**
- * Single shared IntersectionObserver hook for bidirectional section reveals.
+ * Single shared IntersectionObserver + MutationObserver hook for bidirectional section reveals.
+ * Handles React.lazy routes that mount [data-reveal] nodes after the initial route effect runs.
  */
 export function useBidirectionalReveal(key: string) {
   useEffect(() => {
-    const els = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]'));
-    if (els.length === 0) return;
-
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduce) {
-      els.forEach((el) => el.setAttribute('data-motion-state', 'in'));
-      return;
-    }
+    const observed = new WeakSet<HTMLElement>();
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          const target = entry.target as HTMLElement;
-          if (entry.isIntersecting) {
-            target.setAttribute('data-motion-state', 'in');
-          } else {
-            const state = entry.boundingClientRect.top < 0 ? 'above' : 'below';
-            target.setAttribute('data-motion-state', state);
-          }
-        });
-      },
-      { threshold: 0.08, rootMargin: '0px 0px -24px 0px' },
-    );
+    const observer = reduce
+      ? null
+      : new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              const target = entry.target as HTMLElement;
+              if (entry.isIntersecting) {
+                target.setAttribute('data-motion-state', 'in');
+              } else {
+                const state = entry.boundingClientRect.top < 0 ? 'above' : 'below';
+                target.setAttribute('data-motion-state', state);
+              }
+            });
+          },
+          { threshold: 0.08, rootMargin: '0px 0px -24px 0px' },
+        );
 
-    els.forEach((el) => {
-      // Immediately reveal anything already near the viewport top so no flash
-      observer.observe(el);
-    });
+    const registerNodes = () => {
+      const els = document.querySelectorAll<HTMLElement>('[data-reveal]');
+      els.forEach((el) => {
+        if (observed.has(el)) return;
+        observed.add(el);
+        if (reduce || !observer) {
+          el.setAttribute('data-motion-state', 'in');
+        } else {
+          observer.observe(el);
+        }
+      });
+    };
 
-    return () => observer.disconnect();
+    registerNodes();
+    const mo = new MutationObserver(registerNodes);
+    mo.observe(document.body, { childList: true, subtree: true });
+
+    return () => {
+      mo.disconnect();
+      observer?.disconnect();
+    };
   }, [key]);
 }

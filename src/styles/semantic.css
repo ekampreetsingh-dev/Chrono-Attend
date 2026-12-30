@@ -47,10 +47,10 @@
   --border-strong:  #cfd4da;
   --border-input:   #d5dae0;
 
-  /* Brand Actions (Chrono-Campus orange) */
-  --action-primary:       #ea580c;
-  --action-primary-hover: #c2410c;
-  --action-primary-ink:   #1a0a04;
+  /* Brand Actions (Chrono-Campus orange — WCAG AA >= 4.5:1 on light mode buttons) */
+  --action-primary:       #c2410c;
+  --action-primary-hover: #9a3412;
+  --action-primary-ink:   #ffffff;
   --action-soft-bg:       rgba(234, 88, 12, 0.10);
   --action-soft-border:   rgba(234, 88, 12, 0.30);
   --action-soft-ink:      #c2410c;

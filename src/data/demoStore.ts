@@ -24,12 +24,14 @@ export function loadDemoDatabase(): DemoDatabase {
   }
 }
 
-export function saveDemoDatabase(db: DemoDatabase): void {
-  if (typeof window === 'undefined') return;
+export function saveDemoDatabase(db: DemoDatabase): boolean {
+  if (typeof window === 'undefined') return true;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    return true;
   } catch (err) {
     console.warn('[ChronoAttend] Unable to persist demo data to localStorage:', err);
+    return false;
   }
 }
 

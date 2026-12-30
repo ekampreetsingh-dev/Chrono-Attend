@@ -17,10 +17,11 @@ export function LeaveManagementPage({ teacherSelfOnly = false }: { teacherSelfOn
   const { pushToast } = useToast();
 
   const isAdmin = user?.role === 'admin' && !teacherSelfOnly;
-  const teacherId = user?.teacherId ?? 't-01';
+  const teacherId = user?.teacherId ?? '';
 
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [applyOpen, setApplyOpen] = useState(false);
+  const [selectedTeacherId, setSelectedTeacherId] = useState(db.teachers[0]?.id ?? '');
   const [category, setCategory] = useState<LeaveCategory>('casual');
   const [startDate, setStartDate] = useState(todayIso());
   const [endDate, setEndDate] = useState(todayIso());
@@ -38,17 +39,40 @@ export function LeaveManagementPage({ teacherSelfOnly = false }: { teacherSelfOn
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [db.leaves, isAdmin, statusFilter, teacherId]);
 
+  const timelineLeaves = useMemo(() => {
+    const base = isAdmin ? db.leaves : db.leaves.filter((l) => l.teacherId === teacherId);
+    return base.filter((l) => l.status !== 'rejected').slice(0, 6);
+  }, [db.leaves, isAdmin, teacherId]);
+
   const handleApply = (e: FormEvent) => {
     e.preventDefault();
     if (!user) return;
     setFormError(null);
+    const targetTeacherId = isAdmin ? selectedTeacherId : teacherId;
+    if (!targetTeacherId) {
+      setFormError('Select a teacher before submitting this leave record.');
+      return;
+    }
     const parsed = LeaveApplicationSchema.safeParse({ category, startDate, endDate, reason });
     if (!parsed.success) {
       setFormError(parsed.error.issues[0]?.message ?? 'Check form fields.');
       return;
     }
+    const overlapping = db.leaves.find(
+      (l) =>
+        l.teacherId === targetTeacherId &&
+        (l.status === 'pending' || l.status === 'approved') &&
+        l.startDate <= parsed.data.endDate &&
+        l.endDate >= parsed.data.startDate,
+    );
+    if (overlapping) {
+      setFormError(
+        `Overlaps with an existing ${overlapping.status} ${overlapping.category} leave (${overlapping.startDate} to ${overlapping.endDate}).`,
+      );
+      return;
+    }
     submitLeaveApplication(
-      { teacherId, ...parsed.data },
+      { teacherId: targetTeacherId, ...parsed.data },
       { name: user.fullName, role: user.role },
     );
     setApplyOpen(false);
@@ -120,14 +144,14 @@ export function LeaveManagementPage({ teacherSelfOnly = false }: { teacherSelfOn
         <DataTableWrap>
           <table className="ca-table" style={{ minWidth: 740 }}>
             <thead>
-              <tr style={{ background: 'var(--surface-sunken)', borderBottom: '1px solid var(--border-default)', textAlign: 'left' }}>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Teacher</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Category</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Dates</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Reason</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)' }}>Status</th>
+              <tr>
+                <th>Teacher</th>
+                <th>Category</th>
+                <th>Dates</th>
+                <th>Reason</th>
+                <th>Status</th>
                 {isAdmin && (
-                  <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-secondary)', textAlign: 'right' }}>Action</th>
+                  <th style={{ textAlign: 'right' }}>Action</th>
                 )}
               </tr>
             </thead>
@@ -206,7 +230,7 @@ export function LeaveManagementPage({ teacherSelfOnly = false }: { teacherSelfOn
           <h2 style={{ fontSize: 'var(--fs-lg)', fontWeight: 600 }}>Approved & Pending Leave Timeline</h2>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(230px, 100%), 1fr))', gap: 'var(--space-3)' }}>
-          {db.leaves.filter((l) => l.status !== 'rejected').slice(0, 6).map((l) => {
+          {timelineLeaves.map((l) => {
             const t = db.teachers.find((x) => x.id === l.teacherId);
             const meta = LEAVE_STATUS_META[l.status];
             return (
@@ -238,6 +262,23 @@ export function LeaveManagementPage({ teacherSelfOnly = false }: { teacherSelfOn
         }
       >
         <form id="leave-apply-form" onSubmit={handleApply} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+          {isAdmin && (
+            <div>
+              <label htmlFor="lv-teacher" className="ca-label">Teacher</label>
+              <SelectDropdown
+                id="lv-teacher"
+                value={selectedTeacherId}
+                onChange={setSelectedTeacherId}
+                searchable
+                searchPlaceholder="Search teachers…"
+                options={db.teachers.map((t) => ({
+                  value: t.id,
+                  label: t.fullName,
+                  hint: `${t.employeeCode} · ${t.department}`,
+                }))}
+              />
+            </div>
+          )}
           <div>
             <label htmlFor="lv-cat" className="ca-label">Leave category</label>
             <SelectDropdown
@@ -250,7 +291,7 @@ export function LeaveManagementPage({ teacherSelfOnly = false }: { teacherSelfOn
               }))}
             />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: 'var(--space-3)' }}>
             <div>
               <label htmlFor="lv-start" className="ca-label">Start date</label>
               <input id="lv-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="ca-input ca-tabular" />

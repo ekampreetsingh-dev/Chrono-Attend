@@ -31,6 +31,30 @@ export interface BiometricAdapter {
   parseCsvLog(csvText: string): NormalizedPunchPayload[];
 }
 
+function splitCsvLine(line: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      out.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
 export function parseBiometricCsvLog(csvText: string): NormalizedPunchPayload[] {
   const lines = csvText
     .split(/\r?\n/)
@@ -44,7 +68,7 @@ export function parseBiometricCsvLog(csvText: string): NormalizedPunchPayload[] 
 
   const payloads: NormalizedPunchPayload[] = [];
   for (let i = startIdx; i < lines.length; i += 1) {
-    const cols = lines[i].split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+    const cols = splitCsvLine(lines[i]);
     if (cols.length < 2) continue;
     const deviceUserId = cols[0];
     const rawTime = cols[1];

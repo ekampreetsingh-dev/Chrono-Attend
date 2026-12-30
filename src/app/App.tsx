@@ -143,14 +143,14 @@ function WorkspaceRouter() {
 
   return (
     <AppShell activeRoute={route} onNavigate={setRoute}>
-      <ErrorBoundary>
-        <AnimatePresence mode="wait" initial={false}>
-          <PageTransition key={`${user.role}-${route}`}>
-            <Suspense fallback={<RouteSkeleton />}>
+      <ErrorBoundary key={`${user.role}-${route}`}>
+        <Suspense fallback={<RouteSkeleton />}>
+          <AnimatePresence mode="wait" initial={false}>
+            <PageTransition key={`${user.role}-${route}`}>
               {renderPage()}
-            </Suspense>
-          </PageTransition>
-        </AnimatePresence>
+            </PageTransition>
+          </AnimatePresence>
+        </Suspense>
       </ErrorBoundary>
     </AppShell>
   );
